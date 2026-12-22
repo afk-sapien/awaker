@@ -95,7 +95,7 @@ export function playerHistory(playerId,season,options={}){
   for(const [week,row] of Object.entries(data)){
    if(row===null)continue
    if(!row||typeof row!=='object'||!row.stats||typeof row.stats!=='object'||Array.isArray(row.stats))throw Error('Player stats unavailable.')
-   rows[week]={week:Number(week),stats:Object.fromEntries(Object.entries(row.stats).filter(([,v])=>Number.isFinite(v))),team:row.team,opponent:row.opponent,date:row.date,away:row.is_away_team}
+   rows[week]={week:Number(week),stats:Object.fromEntries(Object.entries(row.stats).filter(([,v])=>Number.isFinite(v))),team:teamAlias(row.team),opponent:teamAlias(row.opponent),date:row.date,away:row.is_away_team}
   }
   return rows
  },{ttl:10*MINUTE,...options})
@@ -161,6 +161,35 @@ export function projections(season,week,options={}){return cache.get(`projection
  if(!Array.isArray(d))throw Error('Projection feed unavailable.');
  return Object.fromEntries(d.filter(r=>Object.keys(r.stats||{}).some(k=>!k.includes('adp'))).map(r=>[r.player_id,{stats:r.stats,team:r.team,opponent:r.opponent,updated_at:r.updated_at}]));
  },{ttl:HOUR,...options});}
+// The whole regular season's games in one small request, which is what a player's game log needs: every
+// week still to come, who is at home, and which weeks a team has off. ESPN answers the same question
+// one week at a time and about 180 KB at a time, so filling a season from it would cost megabytes.
+// Like the projections it is an undocumented Sleeper feed, so a week is kept only when it reads whole.
+// A team missing from a week that was kept is on bye, and a week that was not kept says nothing.
+const SCHEDULE_STATES={pre_game:'pre',complete:'post',postponed:'off',canceled:'off',cancelled:'off'};
+// No week of the season rests more than eight of the thirty two teams.
+export const WHOLE_WEEK=24;
+export function readSchedule(games){
+ const weeks={},broken=new Set();
+ for(const game of Array.isArray(games)?games:[]){
+  const week=Number(game?.week);
+  if(!Number.isInteger(week)||week<1||week>18)continue;
+  if(typeof game.home!=='string'||typeof game.away!=='string'||!game.home||!game.away){broken.add(week);continue}
+  const home=teamAlias(game.home),away=teamAlias(game.away),state=SCHEDULE_STATES[game.status]||'in';
+  const teams=weeks[week]||={};
+  // A postponed game leaves its row behind in the week it was meant for, so a real game always wins.
+  for(const [team,opponent,atHome] of [[home,away,true],[away,home,false]])if(!teams[team]||teams[team].state==='off')teams[team]={opponent,home:atHome,state};
+ }
+ return Object.fromEntries(Object.entries(weeks).filter(([week,teams])=>!broken.has(Number(week))&&Object.keys(teams).length>=WHOLE_WEEK));
+}
+export function seasonSchedule(season,options={}){
+ if(!/^\d{4}$/.test(String(season)))return Promise.reject(Error('Invalid season.'));
+ return cache.get(`season-schedule:${season}`,async()=>{
+  const weeks=readSchedule(await json(`https://api.sleeper.app/schedule/nfl/regular/${season}`));
+  if(!Object.keys(weeks).length)throw Error('Season schedule unavailable.');
+  return weeks;
+ },{ttl:HOUR,...options});
+}
 // What actually happened in a week, in the same shape as projections. A week keeps changing until
 // its last game is over, and stat corrections trail that, so results are held for a day only once the
 // week's last kickoff is SETTLED ago: a copy fetched before that game ended is by then more than a

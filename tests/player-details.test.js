@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {playerHistory} from '../dist/api.js'
+import {playerHistory,readSchedule,seasonSchedule} from '../dist/api.js'
 import {projected} from '../dist/engine.js'
-import {historyModel,historyChart,playerDetailsHTML,playerSeasons} from '../dist/ui/player-details.js'
+import {historyModel,historyChart,logSchedule,playerDetailsHTML,playerSeasons} from '../dist/ui/player-details.js'
 import {playerChip,playerLink} from '../dist/ui/core.js'
 import {S} from '../dist/ui/state.js'
-import {demo} from '../dist/demo.js'
+import {demo,demoSeason} from '../dist/demo.js'
 
 test('player logs normalize weekly responses, cache by player and season, and reject bad feeds',async()=>{
  const original=globalThis.fetch
@@ -108,9 +108,11 @@ test('a delayed profile response cannot overwrite another season or a newly open
  const close={focus(){}}
  const dialog={innerHTML:'',scrollTop:0,contains:()=>false,showModal(){this.open=true},addEventListener(type,fn){listeners[type]=fn}}
  globalThis.document={activeElement:null,querySelector:s=>s==='#player-dialog'?dialog:close,querySelectorAll:()=>[],getElementById:()=>null}
- globalThis.fetch=url=>new Promise(resolve=>requests.push({url,resolve}))
+ // The season's schedule is asked for beside the stats and is held back here on its own.
+ const schedules=[]
+ globalThis.fetch=url=>new Promise(resolve=>(url.includes('/schedule/')?schedules:requests).push({url,resolve}))
  const flush=()=>new Promise(resolve=>setImmediate(resolve))
- const reply=(request,points)=>request.resolve(Response.json({1:{stats:{gp:1,rec:points,pts_ppr:points}}}))
+ const reply=(request,points)=>request.resolve(Response.json({1:{stats:{gp:1,rec:points,pts_ppr:points},team:'BUF'},3:{stats:{gp:0},team:'BUF'}}))
  try{
   S.data=demo()
   S.data.demo=false
@@ -132,6 +134,15 @@ test('a delayed profile response cannot overwrite another season or a newly open
   await flush()
   assert.match(dialog.innerHTML,/2089 regular season game log/)
   assert.doesNotMatch(dialog.innerHTML,/>99.0</)
+  // The log is on the page before any schedule is, and the other season's schedule never reaches it.
+  assert.equal(schedules.length,2)
+  assert.doesNotMatch(dialog.innerHTML,/BYE|Upcoming/)
+  schedules[0].resolve(Response.json(season({bye:{5:['BUF','MIA']}})))
+  await flush()
+  assert.doesNotMatch(dialog.innerHTML,/BYE|Upcoming/)
+  schedules[1].resolve(Response.json(season({bye:{2:['BUF','MIA']},from:19})))
+  await flush()
+  assert.match(dialog.innerHTML,/<th scope="row">2<\/th><td>BYE<\/td>/)
   openPlayer('9509',trigger)
   await flush()
   listeners.close()
@@ -147,4 +158,108 @@ test('a delayed profile response cannot overwrite another season or a newly open
   globalThis.document=oldDocument
   S.site={...S.site,sources:{}}
  }
+})
+
+const LEAGUE='ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS'.split(' ')
+// A whole season in the shape the feed answers with. BUF is at home in even weeks.
+function season({bye={7:['BUF','CAR']},from=16}={}){
+ return Array.from({length:18},(_,i)=>i+1).flatMap(week=>{
+  const teams=LEAGUE.filter(t=>!bye[week]?.includes(t)),half=teams.length/2
+  return teams.slice(0,half).map((team,i)=>{
+   const other=teams[half+i]
+   return {week,home:week%2?other:team,away:week%2?team:other,status:week<from?'complete':'pre_game'}
+  })
+ })
+}
+const played=(weeks,team='BUF')=>Object.fromEntries(weeks.map(week=>[week,{week,stats:{gp:1,pts_ppr:10},team,opponent:'NYJ',away:false}]))
+const log=(rows,options)=>logSchedule(historyModel(rows,{},'ppr',2026).weeks,options)
+
+test('the season schedule keeps whole weeks only, in one spelling, and a real game beats a postponed one',async()=>{
+ const rows=season()
+ const read=readSchedule(rows)
+ assert.equal(Object.keys(read).length,18)
+ assert.equal(read[7].BUF,undefined)
+ assert.equal(Object.keys(read[7]).length,30)
+ assert.equal(read[16].BUF.home,true)
+ assert.equal(read[17].BUF.home,false)
+ assert.equal(read[16].BUF.state,'pre')
+ // A week cut short and a week with an unreadable row are both dropped, because an absence in them proves nothing.
+ assert.equal(readSchedule(rows.filter((g,i)=>g.week!==9||i%2))[9],undefined)
+ assert.equal(readSchedule([...rows,{week:10,home:null,away:'KC'}])[10],undefined)
+ const moved=readSchedule([{week:7,home:'BUF',away:'CAR',status:'postponed'},...rows,{week:16,home:'BUF',away:'JAC',status:'postponed'}])
+ assert.equal(moved[7].BUF.state,'off')
+ assert.equal(moved[16].BUF.state,'pre')
+ assert.equal(readSchedule(rows.map(g=>({...g,home:g.home==='LAR'?'LA':g.home,away:g.away==='LAR'?'LA':g.away})))[1].LAR.opponent,read[1].LAR.opponent)
+ for(const bad of [null,{},[],'x'])assert.deepEqual(readSchedule(bad),{})
+ const original=globalThis.fetch
+ try{
+  globalThis.fetch=async()=>Response.json([])
+  await assert.rejects(seasonSchedule(2097),/unavailable/)
+  await assert.rejects(seasonSchedule('../2097'),/Invalid/)
+ }finally{globalThis.fetch=original}
+})
+
+test('a week with no stat line says who is next or that the team is resting, and never guesses',()=>{
+ const schedule=readSchedule(season())
+ const rows=played([1,2,3,4,5,6,8,9,10,11,12,13,14])
+ const weeks=log(rows,{schedule,team:'BUF',currentWeek:16})
+ const at=n=>weeks[n-1]
+ assert.equal(at(7).note,'bye')
+ assert.equal(at(16).note,'upcoming')
+ assert.equal(at(16).away,false)
+ assert.equal(at(17).away,true)
+ assert.ok(at(17).opponent)
+ // Week 15 is over and he has no line in it: his team played, he did not, and nothing is upcoming.
+ assert.equal(at(15).note,null)
+ assert.ok(at(15).opponent)
+ assert.equal(at(1),weeks.find(w=>w.week===1&&w.played),'a week he played is left as the feed gave it')
+
+ const none=log(rows,{team:'BUF',currentWeek:16})
+ assert.ok(none.filter(w=>!w.played).every(w=>!w.note&&!w.opponent),'no schedule means unknown')
+ const {17:_,...partial}=schedule
+ assert.equal(log(rows,{schedule:partial,team:'BUF',currentWeek:16})[16].note,undefined,'a week that did not load is not a bye')
+ assert.equal(log(rows,{schedule,team:'XXX',currentWeek:16})[16].note,undefined,'nor is a team the schedule never names')
+ assert.equal(log(rows,{schedule,team:null,currentWeek:16})[16].note,undefined,'a free agent has no next game')
+})
+
+test('a past week uses the team he was on then, and stays unknown where a trade leaves it open',()=>{
+ const schedule=readSchedule(season({bye:{7:['BUF','CAR'],10:['KC','SEA']}}))
+ const traded={...played([1,2,3,4,5,6,8],'BUF'),...played([11,12,13],'KC')}
+ const weeks=log(traded,{schedule,team:'KC',currentWeek:16})
+ assert.equal(weeks[6].note,'bye','BUF rested in week 7 and he was on BUF')
+ assert.equal(weeks[9].note,undefined,'between two teams nobody can say whose week it was')
+ assert.equal(weeks[13].opponent,schedule[14].KC.opponent)
+ assert.equal(weeks[16].opponent,schedule[17].KC.opponent)
+ // Moved since his last game, so the finished weeks after it could be either team's.
+ assert.equal(log(played([1,2]),{schedule,team:'KC',currentWeek:16})[8].note,undefined)
+})
+
+test('weeks the dashboard already holds stand in when the season did not load',()=>{
+ const pairs=readSchedule(season())
+ // Without game status a pairing says who and not where, so neither vs nor @ is claimed.
+ const bare=Object.fromEntries(Object.entries(pairs[17]).map(([team,g])=>[team,{opponent:g.opponent}]))
+ const weeks=log(played([1]),{weeks:{17:bare,18:{BUF:{opponent:'NYJ'}},7:{}},team:'BUF',currentWeek:16})
+ assert.equal(weeks[16].note,'upcoming')
+ assert.equal(weeks[16].away,undefined)
+ assert.equal(weeks[6].note,undefined)
+ assert.equal(log(played([1]),{weeks:{18:{BUF:{opponent:'NYJ'}}},team:'KC',currentWeek:16})[17].note,undefined,'one game is not a week')
+ // This week's scoreboard knows a kickoff the hourly schedule has not caught up with.
+ const live={16:{...pairs[16],BUF:{...pairs[16].BUF,state:'in'}}}
+ assert.equal(log(played([1]),{schedule:pairs,weeks:live,team:'BUF',currentWeek:16})[15].note,null)
+})
+
+test('the demo log names every week to come and one bye, and a past season has only the bye',()=>{
+ S.data=demo()
+ const id='4984',base={id,mode:'ppr',leagueId:S.data.leagues[0].league_id,loading:false,error:false}
+ const now=playerDetailsHTML({...base,season:2026,rows:played([1,2]),schedule:demoSeason(S.data,2026)})
+ assert.equal(now.match(/<td>BYE<\/td>/g).length,1)
+ assert.equal(now.match(/>Upcoming</g).length,15)
+ assert.match(now,/<td>vs [A-Z]+<\/td>/)
+ assert.match(now,/<td>@ [A-Z]+<\/td>/)
+ const then=playerDetailsHTML({...base,season:2025,rows:played([1,2,3,4,5,6,7,9,10,11,12,13,14,15,16,17,18]),schedule:demoSeason(S.data,2025)})
+ assert.equal(then.match(/<td>BYE<\/td>/g).length,1)
+ assert.doesNotMatch(then,/>Upcoming</)
+ // Before week 1 there is a season to show even though nobody has played.
+ assert.match(playerDetailsHTML({...base,season:2026,rows:{},schedule:demoSeason(S.data,2026)}),/game log/)
+ assert.match(playerDetailsHTML({...base,season:2026,rows:{},schedule:null}),/No stats for this season/)
 })

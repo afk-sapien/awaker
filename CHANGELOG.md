@@ -5,6 +5,10 @@
 - The container image takes Alpine's patched packages when it is built, on a newer Node 24 base. This
   clears five HIGH vulnerabilities in OpenSSL and BusyBox: CVE-2026-107494, CVE-2026-124709,
   CVE-2026-124747, CVE-2026-140044 and CVE-2026-38754.
+- A player's game log names the opponent of every scheduled week, with vs at home and @ away, and says
+  BYE for a week off. The season's schedule comes from Sleeper in one small request when a profile
+  opens, so it works with ESPN switched off. A week that did not load stays N/A and never reads BYE, a
+  finished week without stats is not called upcoming, and past weeks use the team the player was on.
 
 ## 0.8.0
 

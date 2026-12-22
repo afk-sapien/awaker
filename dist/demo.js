@@ -12,6 +12,17 @@ export function demo(){
  const leagues=['The Sunday Regulars','Office League','Friends & Rivals'].map((name,i)=>{const scoring_settings={...base,rec:i===1?.5:1},ids=owns[i],other=rows.map(x=>x[0]).filter(id=>!ids.includes(id)).slice(0,11);const qb=other.find(id=>players[id].position==='QB');const ordered=[qb,...other.filter(id=>players[id].position==='RB').slice(0,2),...other.filter(id=>players[id].position==='WR').slice(0,2),other.find(id=>players[id].position==='TE'),other.find(id=>players[id].position==='WR'&&!other.filter(id=>players[id].position==='WR').slice(0,2).includes(id)),'PIT'].filter(Boolean);const mine={roster_id:1,owner_id:'demo',players:ids,starters:ids.slice(0,8),reserve:[],taxi:[],settings:{wins:1,losses:0,waiver_budget_used:15}},partner={roster_id:2,owner_id:'other',players:[...new Set([...other,'PIT'])],starters:ordered,reserve:[],taxi:[]};const matchups=[mine,partner].map(r=>({roster_id:r.roster_id,matchup_id:1,players:r.players,starters:r.starters,players_points:Object.fromEntries(r.players.map(id=>[id,projected(players[id]?.demoStats,scoring_settings)||0])),points:r.starters.reduce((s,id)=>s+(projected(players[id]?.demoStats,scoring_settings)||0),0)}));return {league_id:'demo-'+i,name,scoring_settings,roster_positions:['QB','RB','RB','WR','WR','TE','FLEX','DEF','BN','BN','BN','BN'],settings:{type:0,waiver_budget:100},rosters:[mine,partner],users:[{user_id:'demo',display_name:'Your team'},{user_id:'other',display_name:['Fourth & Long','The Underdogs','Sunday Scaries'][i]}],mine,matchups,enabled:true,syncedAt:Date.now(),status:'in_season'};});
  return {user:{username:'Demo',user_id:'demo'},nfl:{season:'2026',week:2,season_type:'regular'},week:2,players,leagues,projections,games,schedules:Object.fromEntries([2,3,4,5,6].map(w=>[w,Object.fromEntries(Object.entries(games).map(([team,g])=>[team,{...g,opponent:projections[w]?.[team]?.opponent||g.opponent}]))])),trends:['99903','99904','99902','99901','7610','11565','8138'].map((player_id,i)=>({player_id,count:127000-i*13400})),updatedAt:Date.now(),demo:true,errors:[]};
 }
+// An invented season for the demo's game logs. The weeks the rest of the demo already shows keep their
+// opponents, and every team gets one week off after them.
+const DEMO_TEAMS=['KC','SEA','GB','DEN','NYJ','TEN','CLE','CAR'];
+export function demoSeason(data,season){
+ const teams=[...new Set(Object.values(data.players).map(p=>p.team).filter(Boolean))],current=Number(season)===Number(data.nfl.season);
+ return Object.fromEntries(Array.from({length:18},(_,i)=>i+1).map(week=>[week,Object.fromEntries(teams.flatMap((team,i)=>{
+  if(week===(current?7+i%8:8))return [];
+  const shown=current?data.schedules[week]?.[team]:null,pool=DEMO_TEAMS.filter(t=>t!==team);
+  return [[team,{opponent:shown?.opponent||pool[(i+week)%pool.length],home:shown?.home??(i+week)%2===0,state:!current||week<data.week?'post':week===data.week?'in':'pre'}]];
+ }))]));
+}
 // The demo's invented quarter and clock are game status too, so a deployment with game status switched
 // off sees the demo degrade exactly the way real data does: the pairing a projection row would have
 // given, and no kickoff, quarter, clock or score. Otherwise a site whose settings page says no game
