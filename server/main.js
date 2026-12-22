@@ -7,6 +7,7 @@ import {createWorker} from './scheduler.js'
 import {createNtfy} from './ntfy.js'
 import {createHttpServer} from './http.js'
 import {config} from './config.js'
+import {readSiteSources} from './static.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const settings = config(process.env, root)
@@ -19,7 +20,7 @@ if (!settings.username) {
   store.close()
   process.exit(1)
 }
-const service = createService({store, provider: createProvider(store), username: settings.username})
+const service = createService({store, provider: createProvider(store), username: settings.username, siteSources: readSiteSources(resolve(root, 'dist'))})
 const ntfy = createNtfy({store})
 if (!process.env.NTFY_TOPIC && (process.env.NTFY_URL || process.env.NTFY_TOKEN)) {
   console.log('NTFY_URL and NTFY_TOKEN are ignored without NTFY_TOPIC. Add the topic, or set notifications up in Notifications.')

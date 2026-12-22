@@ -12,7 +12,7 @@
 import {suspectStats} from '../engine.js';
 import {ROSTER_STATUSES,STATUSES,describePoints} from '../overrides.js';
 import {S} from './state.js';
-import {esc,fmt,league,pname,sleeperValue,toast,value} from './core.js';
+import {esc,fmt,league,named,pname,sleeperValue,toast,value} from './core.js';
 import {activeOverrides,agentRecords,clearAgentOverrides,clearOverrides,isOwn,lens,ownRecords,removeAgentOverride,removeOverride,setOverride} from './overrides.js';
 import {render} from './render.js';
 
@@ -172,7 +172,7 @@ export function overrideEditorHTML(){
 export function overridesPanelHTML(){
  const week=S.data?.week,records=lens().list,live=activeOverrides(week).length,theirs=agentRecords(records).length;
  const counts=records.length?`${records.length} on file · ${live} in force in week ${week}${theirs?` · ${theirs} written by an agent`:''}`:'None. Every number on the page is Sleeper’s own.';
- return `<div class="panel"><div class="section-bar"><div><h3>Corrections</h3><p class="muted small">${counts}</p></div><button type="button" class="secondary" data-override-manage>${records.length?'See and remove them':'Add a correction'}</button></div><p class="muted small">A correction moves every number the app works out from a projection, and says so wherever it shows one. It is kept in this browser${S.serviceMode?' and in the Awaker service, where the digest, the alerts and an agent read it too':''}. Nothing is ever written back to Sleeper.</p></div>`;
+ return `<div class="panel"><div class="section-bar"><div><h3>Corrections</h3><p class="muted small">${counts}</p></div><button type="button" class="secondary" data-override-manage>${records.length?'See and remove them':'Add a correction'}</button></div><p class="muted small">A correction moves every number the app works out from a projection, and says so wherever it shows one. It is kept in this browser${S.serviceMode?esc(named(' and in the Awaker service, where the digest, the alerts and an agent read it too')):''}. Nothing is ever written back to Sleeper.</p></div>`;
 }
 
 export function drawOverrideDialog(){const el=dialog();if(el&&S.overrideEditor)el.innerHTML=overrideEditorHTML()}

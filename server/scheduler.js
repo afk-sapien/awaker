@@ -137,9 +137,9 @@ export function createWorker({store,service,ntfy=null,publish=null,now=Date.now,
     save();
    }
    // Marked as sent when queued, so a push that never arrives must hand its opportunities back.
-   const release=item=>{for(const i of item.items||[])if(state.events[i.key])state.events[i.key].deferred=true};
+   const release=items=>{for(const i of items||[])if(state.events[i.key])state.events[i.key].deferred=true};
    for(const item of state.outbox.filter(o=>o.status==='pending'&&o.nextAttempt<=at)){
-    if(item.expiresAt<=at){item.status='expired';release(item);const report=state.reports.find(r=>r.id===item.id);if(report)report.delivery='expired';continue}
+    if(item.expiresAt<=at){item.status='expired';release(item.items);const report=state.reports.find(r=>r.id===item.id);if(report)report.delivery='expired';continue}
     // Alerts queued by an earlier version cannot be rechecked in this format.
     if(item.type==='trade'){item.status='expired';continue}
     if(item.type==='alert'){
@@ -155,12 +155,13 @@ export function createWorker({store,service,ntfy=null,publish=null,now=Date.now,
      }
      // A recheck that could not run proves nothing. Try again shortly instead of discarding the alert.
      if(unchecked){item.nextAttempt=at+300000;continue}
-     if(!kept.length){item.status=enabled.length?'expired':'cancelled';release(item);continue}
+     if(!kept.length){item.status=enabled.length?'expired':'cancelled';release(item.items);continue}
+     release(item.items.filter(i=>!kept.some(k=>k.key===i.key)));
      Object.assign(item,{items:kept},compose(kept,generatedAt));
     }
     if(JSON.stringify(service.settings())!==revision)throw Error('Settings changed before delivery');
     if(!notifier.configured())continue;
-    try{await notifier.publish(item);item.status='accepted';item.acceptedAt=now();item.error=null;const report=state.reports.find(r=>r.id===item.id);if(report)report.delivery='accepted'}catch(e){console.error('Notification delivery failed:',e?.message||e);item.attempts++;item.error='Notification provider did not confirm acceptance.';item.status=item.attempts>=5?'failed':'pending';if(item.status==='failed')release(item);item.nextAttempt=at+Math.min(3600000,60000*2**item.attempts);const report=state.reports.find(r=>r.id===item.id);if(report)report.delivery=item.status}
+    try{await notifier.publish(item);item.status='accepted';item.acceptedAt=now();item.error=null;const report=state.reports.find(r=>r.id===item.id);if(report)report.delivery='accepted'}catch(e){console.error('Notification delivery failed:',e?.message||e);item.attempts++;item.error='Notification provider did not confirm acceptance.';item.status=item.attempts>=5?'failed':'pending';if(item.status==='failed')release(item.items);item.nextAttempt=at+Math.min(3600000,60000*2**item.attempts);const report=state.reports.find(r=>r.id===item.id);if(report)report.delivery=item.status}
     record(item);
    }
    state.failures=0;state.retryAt=0;state.lastError=null;if(JSON.stringify(state)!==loaded)save();store.set('workerLastRun',at);

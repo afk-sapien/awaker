@@ -21,3 +21,6 @@ export const NEWS_SOURCES = Object.keys(SOURCES).filter(key => SOURCES[key].kind
 // Off wins. A static host and a service can both hold an opinion, and either one saying off is off.
 export const sourceEnabled = (source, ...configs) =>
   SOURCES[source]?.always === true || configs.every(config => !config || config[source] !== false)
+// The same rule over every switch at once, for a caller that hands the answer on rather than asking.
+export const mergeSources = (...configs) =>
+  Object.fromEntries(SOURCE_SWITCHES.map(key => [key, sourceEnabled(key, ...configs)]))

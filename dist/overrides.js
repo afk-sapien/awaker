@@ -32,6 +32,9 @@ export const STATUSES=['Healthy',...RULED_OUT,'Doubtful','Questionable']
 export const ROSTER_STATUSES=['Active','Inactive','Injured Reserve','Non Football Injury','Physically Unable to Perform','Practice Squad','Suspended']
 export const SOURCES=['owner']
 const MAX_WEEK=18
+// What a correction may do to a number. A tool states these in its schema, so an agent asking for
+// more is refused rather than quietly given less.
+export const POINT_LIMITS={multiplier:[0,5],delta:[-100,100]}
 const text=(value,max)=>typeof value==='string'&&value.trim()?value.trim().slice(0,max):null
 const week=value=>Number.isInteger(value)&&value>=1&&value<=MAX_WEEK?value:null
 const round=value=>Math.round(value*100)/100
@@ -42,7 +45,7 @@ const source=value=>{const s=text(value,60);return s&&(SOURCES.includes(s)||/^ag
 
 export function normalisePoints(input){
  if(!input||typeof input!=='object')return null
- const multiplier=clamp(input.multiplier,0,5),delta=clamp(input.delta,-100,100)
+ const multiplier=clamp(input.multiplier,...POINT_LIMITS.multiplier),delta=clamp(input.delta,...POINT_LIMITS.delta)
  if(multiplier==null&&delta==null)return null
  return {...(multiplier==null?{}:{multiplier}),...(delta==null?{}:{delta})}
 }
@@ -76,6 +79,10 @@ export function expired(record,{week:w}={}){
  if(!record||!Number.isInteger(w))return false
  return (record.until!=null&&w>record.until)||(record.from!=null&&w<record.from)
 }
+// Over for good, which is narrower than expired: a window still to come is not over, and a season with
+// no week known yet says nothing. A record like this can no longer move any number.
+export const finished=(record,{season=null,week:w=null}={})=>
+ (record.season!=null&&season!=null&&Number(record.season)<Number(season))||(record.until!=null&&Number.isInteger(w)&&w>record.until)
 export function describePoints(points){
  if(!points)return ''
  const parts=[]
@@ -92,7 +99,9 @@ export function adjust(points,record){
  let value=points
  if(record.points.multiplier!=null)value*=record.points.multiplier
  if(record.points.delta!=null)value+=record.points.delta
- return round(value)
+ // A correction taken off a small projection stops at zero. Only a number that Sleeper itself projected
+ // below zero, a defense's say, may stay there.
+ return points<0?round(value):Math.max(0,round(value))
 }
 export function adjustedBy(points,record){
  const next=adjust(points,record)

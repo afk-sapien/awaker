@@ -167,6 +167,24 @@ test('the site file is optional, same origin, and never breaks the page',async (
  }
 })
 
+// The boot script runs when the app did not, so the site file that carries the name may never have
+// been read. A message without a name is right on every host.
+test('the message for a page that failed to load names no app',async () => {
+ const app = {textContent: ''}, heard = {}, said = console.error
+ globalThis.window = {addEventListener(name, listener) { heard[name] = listener }}
+ globalThis.document = {querySelector: () => null, getElementById: () => app}
+ console.error = () => {}
+ try {
+  await import('../dist/boot.js?failed')
+  heard.unhandledrejection({reason: TypeError('Importing a module script failed.')})
+  assert.equal(app.textContent, 'This page could not load. Refresh the page to try again.')
+ } finally {
+  console.error = said
+  delete globalThis.window
+  delete globalThis.document
+ }
+})
+
 test('a page says it is on a static host and the boot script reads it',async () => {
  globalThis.window = {addEventListener() {}}
  globalThis.document = {

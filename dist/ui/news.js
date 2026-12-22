@@ -11,7 +11,7 @@ import {SOURCES, sourceEnabled} from '../sources.js'
 import {S} from './state.js'
 import {esc, playerLink, pname} from './core.js'
 
-const TEN_MINUTES = 600000
+const TEN_MINUTES = 600000, RETRY = 120000
 // Enabled is both switches read together, and off wins: a static host says it in site.json and a
 // service says it in its settings. The demo has invented players, so a real headline could only
 // attach to them by accident, and no request is made for a page that is only showing a sample.
@@ -27,12 +27,15 @@ export function ensureNews(force = false) {
   if (!force) {
     if (S.news?.pending) return S.news.pending
     if (S.news?.feed && Date.now() - S.news.at < TEN_MINUTES) return Promise.resolve(S.news)
+    // A feed that just failed is left alone for a while, or every redraw would ask for it again.
+    if (S.news?.failedAt && Date.now() - S.news.failedAt < RETRY) return Promise.resolve(S.news)
   }
+  const held = {feed: S.news?.feed ?? null, at: S.news?.at ?? null}
   const pending = api.news({force})
     .then(feed => (S.news = {state: 'ready', feed, at: Date.now()}))
-    .catch(() => (S.news = {state: 'error', feed: null, at: null}))
+    .catch(() => (S.news = {state: 'error', ...held, failedAt: Date.now()}))
   // The feed already in hand stays readable while the next one is in flight.
-  S.news = {state: S.news?.feed ? 'ready' : 'loading', feed: S.news?.feed ?? null, at: S.news?.at ?? null, pending}
+  S.news = {state: held.feed ? 'ready' : 'loading', ...held, pending}
   return pending
 }
 
@@ -92,6 +95,7 @@ function sourceNote(read) {
   if (S.data?.demo) return 'Headlines are off in the demo. Connect Sleeper to see real news.'
   if (!newsEnabled()) return 'League headlines are switched off for this site. Player condition still comes from Sleeper.'
   if (S.news?.state === 'loading') return 'Loading headlines…'
+  if (S.news?.state === 'error' && S.news.feed) return `ESPN headlines could not be refreshed, so these were read ${ago(S.news.at)}. Player condition still comes from Sleeper.`
   if (S.news?.state === 'error') return 'ESPN headlines could not be loaded. Player condition still comes from Sleeper.'
   const at = read.sources.find(s => s.key === 'espnNews')?.fetchedAt
   return `Headlines from ESPN${Number.isFinite(at) ? `, ${ago(at)}` : ''}. Condition from the Sleeper player record. Headline and link only.`
@@ -119,10 +123,12 @@ export function rosterNewsHTML(ids) {
   const read = newsFor(ids, 24)
   const concerns = read.items.filter(item => item.kind === 'condition' && ['out', 'doubtful', 'questionable'].includes(item.condition.tone))
   const articles = read.items.filter(item => item.kind === 'article')
+  // Twenty rows, and a roster full of designations leaves up to eight of them for the headlines.
+  const rows = [...read.items.filter(item => item.kind === 'condition').slice(0, 20 - Math.min(articles.length, 8)), ...articles].slice(0, 20)
   const summary = concerns.length || articles.length
     ? `${concerns.length} player${concerns.length === 1 ? '' : 's'} with a designation · ${articles.length} headline${articles.length === 1 ? '' : 's'}${concerns[0] ? ` · ${esc(pname(concerns[0].players[0]))} ${esc(concerns[0].condition.status || concerns[0].condition.roster || '')}` : ''}`
     : 'Player news · Nothing on your players right now'
   return `<details class="news-strip"><summary>${summary}</summary><div>
-   ${read.items.length ? `<ul class="news-list">${read.items.slice(0, 20).map(item => itemHTML(item, {names: true})).join('')}</ul>` : '<p>No designations on your rosters and no headlines naming your players.</p>'}
+   ${read.items.length ? `<ul class="news-list">${rows.map(item => itemHTML(item, {names: true})).join('')}</ul>` : '<p>No designations on your rosters and no headlines naming your players.</p>'}
    <p class="muted small">${esc(sourceNote(read))}</p></div></details>`
 }

@@ -2,10 +2,11 @@ import {createServer} from 'node:http'
 import {dirname, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {config} from './config.js'
-import {json, serveStatic} from './static.js'
+import {applySources, json, readSiteSources, serveStatic} from './static.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const {host, port, publicUrl} = config()
+applySources(readSiteSources(resolve(root, 'dist')))
 const server = createServer(async (req, res) => {
   try {
     if (req.headers.host !== new URL(publicUrl).host) return json(res, 403, {error: 'Unrecognized host. Open the address set in AWAKER_PUBLIC_URL, or change it to the one you use.'})

@@ -1,4 +1,4 @@
-import {activeSlots,eligible,playableIds,availableIds,projected,assign,UNAVAILABLE} from './engine.js';
+import {activeSlots,eligible,playableIds,availableIds,projected,assign,RULED_OUT,UNAVAILABLE} from './engine.js';
 import {NO_OVERRIDES} from './overrides.js';
 
 // Rectangular assignment (Hungarian algorithm): maximize a legal lineup without
@@ -24,6 +24,9 @@ export function futurePoints(id,week,players,scoring,overrides=NO_OVERRIDES,numb
  if(!team)return null;
  // A bye is zero only when a successfully loaded schedule confirms no team game.
  if(!week.games[team])return 0;
+ // A correction that rules him out for this week is a zero here, not an unknown: he costs the week he
+ // misses, and the rest of his season still adds up.
+ if(RULED_OUT.includes(overrides.find(id,number)?.status))return 0;
  // Sleeper often drops the projection of a player ruled out, so for him a missing row in a published week is
  // the zero he will score. Anyone else missing a week, or anyone in a week not yet projected, stays unknown.
  const points=projected(row?.stats,scoring);

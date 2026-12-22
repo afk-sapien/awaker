@@ -76,6 +76,7 @@ export function injectHtml(html, {headStart = '', head = '', body = '', title, n
 // javascript:, no data:, and no protocol-relative //host, which would silently be another site.
 export const DEFAULT_SITE = {name: 'Awaker', links: [], sources: {}}
 export const SITE_FILE = 'site.json'
+export const SITE_LIMIT = 4096
 const short = (value, limit) => typeof value === 'string' && value.trim() && value.trim().length <= limit ? value.trim() : null
 const safeHref = value => {
   const href = short(value, 200)
@@ -110,6 +111,6 @@ export async function loadSiteFile() {
   if (!response.ok) { try { await response.body?.cancel() } catch {} return siteConfig(null) }
   try {
     const body = await response.text()
-    return siteConfig(body.length > 4096 ? null : JSON.parse(body))
+    return siteConfig(body.length > SITE_LIMIT ? null : JSON.parse(body))
   } catch { return siteConfig(null) }
 }

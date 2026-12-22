@@ -136,7 +136,7 @@ has the details, including [moving from the two 0.2.0 containers](docs/self-host
 
 ## Reports while you're away
 
-Everything above runs in your browser. Name the Sleeper account you want followed and the same app also runs in the background: scheduled reports, trade and waiver alerts, optional phone notifications, and read-only tools for an AI assistant.
+Everything above runs in your browser. Name the Sleeper account you want followed and the same app also runs in the background: scheduled reports, trade and waiver alerts, optional phone notifications, and tools an AI assistant can read your leagues with. They change nothing in Sleeper.
 
 ```sh
 awaker service --username YOUR_SLEEPER_NAME
@@ -146,7 +146,7 @@ With Docker, that is the `SLEEPER_USERNAME` in the command above. Same image, sa
 
 Phone pushes go through [ntfy](https://ntfy.sh) and need no account: on the same page, generate a random topic, save it, subscribe to that topic in the ntfy app, and send a test. A self-hosted ntfy server and an access token are optional. Any HTTPS server can be picked in the browser; one on plain HTTP, including `localhost`, has to be named in `NTFY_URL` in the server's environment first.
 
-There's no login. The account it reports on is read from the environment and can't be changed from the browser, so it can only ever report on your leagues. Schedules, thresholds and where notifications go are editable by anyone who can reach it, the same as any small self-hosted tool. Run `awaker setup` to generate an owner token and a read-only agent token if you want a sign-in, and set up HTTPS before exposing it anywhere.
+There's no login. The account it reports on is read from the environment and can't be changed from the browser, so it can only ever report on your leagues. Schedules, thresholds and where notifications go are editable by anyone who can reach it, the same as any small self-hosted tool. Run `awaker setup` to generate an owner token and an agent token if you want a sign-in, and set up HTTPS before exposing it anywhere.
 
 [Self-hosting](docs/self-hosting.md) covers configuration and backups; [integrations](docs/integrations.md) covers agents, schedules and ntfy.
 

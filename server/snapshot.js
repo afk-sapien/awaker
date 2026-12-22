@@ -8,13 +8,13 @@
 //    itself forever. The original has to be in the same object as the adjusted figure, not in a
 //    footnote, and the source has to say whose opinion moved it.
 // 2. A null is not a zero and the document has to say which kind of null it is. A projection of
-//    null with correctedBy set is the owner or an agent asserting the player will not play. A
-//    projection of null with correctedBy null is Sleeper having nothing to say about him. Those lead
-//    to opposite decisions, so they are distinguishable without a second call.
+//    null with ruledOut true is a player who will not play, and correctedBy says whether the owner or
+//    an agent is the one asserting it. A projection of null without ruledOut is Sleeper having nothing
+//    to say about him. Those lead to opposite decisions, so they are distinguishable without a second call.
 // 3. Freshness is per part. The player directory has a 24 hour cache, projections an hour, the news
 //    window about sixteen hours, and the overrides fingerprint changes the instant anyone writes
 //    one. An agent is told the age of each rather than one generatedAt it has to trust for all.
-import {activeSlots, optimize, playableIds, projected, suspectStats} from '../dist/engine.js'
+import {activeSlots, optimize, playableIds, projected, ruledOut, suspectStats} from '../dist/engine.js'
 import {lockedLineup, usableValue} from '../dist/analysis.js'
 import {matchupDetail, teamName} from '../dist/league.js'
 import {NO_OVERRIDES, expired} from '../dist/overrides.js'
@@ -46,7 +46,7 @@ export function describeOverride(record, {week, agent = null, name = null}) {
     until: record.until,
     source: record.source,
     at: record.at,
-    mine: !!agent && record.source === `agent:${agent}`,
+    mine: record.source === (agent ? `agent:${agent}` : 'owner'),
     active: !expired(record, {week})
   }
 }
@@ -61,7 +61,11 @@ export function playerRow(id, {data, league, lens, week, patched}) {
   const stats = data.projections[week]?.[id]?.stats
   const sleeperPoints = projected(stats, league.scoring_settings)
   const record = lens.find(id, week)
-  const game = data.games[seen.team] || null
+  // With game status off the pairing still comes from Sleeper, which names the opponent and nothing else.
+  const game = data.games[seen.team] || data.schedules?.[week]?.[seen.team] || null
+  // Ruled out before kickoff there is no number to act on, whoever said so. Once his game has started
+  // the pregame projection is history and stands.
+  const out = ruledOut(seen) && week === (data.nfl?.week ?? week) && (game?.state ?? 'pre') === 'pre'
   const suspect = suspectStats(stats, league.scoring_settings)
   const sleeperStatus = raw.injury_status || null
   const status = seen.injury_status || null
@@ -75,8 +79,8 @@ export function playerRow(id, {data, league, lens, week, patched}) {
     bodyPart: seen.injury_body_part || null,
     rosterStatus: seen.status || null,
     newsUpdatedAt: Number.isFinite(Number(raw.news_updated)) ? Number(raw.news_updated) : null,
-    game: game ? {opponent: game.opponent ?? null, home: !!game.home, state: game.state} : null,
-    projection: {points: round(lens.project(sleeperPoints, id, week)), sleeperPoints: round(sleeperPoints), correctedBy: record ? record.source : null},
+    game: game ? {opponent: game.opponent ?? null, home: typeof game.home === 'boolean' ? game.home : null, state: game.state ?? null} : null,
+    projection: {points: out ? null : round(lens.project(sleeperPoints, id, week)), sleeperPoints: round(sleeperPoints), correctedBy: record ? record.source : null, ...(out ? {ruledOut: true} : {})},
     ...(suspect.length ? {suspect} : {})
   }
 }
@@ -132,6 +136,7 @@ export function buildSnapshot({data, league, lens = NO_OVERRIDES, newsRead = nul
 
   const activeOverrides = lens.scoped.map(record => describeOverride(record, {week, agent, name: players[record.player]?.name ?? data.players[record.player]?.full_name ?? null}))
   const newsWindow = newsRead?.window || null
+  const projectionsAt = data.sources?.find(s => s.name === `projections/${week}`)?.fetchedAt ?? data.updatedAt ?? null
   return {
     league: {
       id: l.league_id,
@@ -182,7 +187,7 @@ export function buildSnapshot({data, league, lens = NO_OVERRIDES, newsRead = nul
     },
     ages: {
       players: {at: data.playersAt ?? null, ageMs: age(data.playersAt, now)},
-      projections: {at: data.updatedAt ?? null, ageMs: age(data.updatedAt, now)},
+      projections: {at: projectionsAt, ageMs: age(projectionsAt, now)},
       news: {fetchedAt: newsFetchedAt, ageMs: age(newsFetchedAt, now), from: newsWindow?.from ?? null, to: newsWindow?.to ?? null}
     }
   }

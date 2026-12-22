@@ -9,6 +9,29 @@
   BYE for a week off. The season's schedule comes from Sleeper in one small request when a profile
   opens, so it works with ESPN switched off. A week that did not load stays N/A and never reads BYE, a
   finished week without stats is not called upcoming, and past weeks use the team the player was on.
+- An AI agent and the owner are told apart on a service with no tokens. Agent tools could not read or
+  write there, and a write over HTTP was recorded as the owner's. Now a write that does not come from
+  the dashboard counts as an agent's, under the name it gave.
+- A correction saved in the dashboard is not lost. The page sends the service only what changed, so
+  two browsers and an agent no longer overwrite each other. A change that could not be saved stays on
+  the page and is sent again at the next refresh, and a correction tried on the demo stays there.
+- A source switched off in site.json is now off for the service too, not only for the page.
+- Start and sit says when it cannot tell which games have started, because game status is off or did
+  not load. It used to recommend swaps as though none had. The same note is in the agent tools and in
+  the scheduled report. During an ESPN outage the service keeps the last schedule it read.
+- Ruling a player out for one week costs that week in trades and waivers. It used to leave his whole
+  season with no value. Start and sit names a designation the owner set, a bye is named with game
+  status off, and a points correction stops at zero.
+- News is joined to the right player when ESPN and Sleeper disagree on the id. A refresh that fails
+  keeps the headlines already loaded, a roster full of injuries leaves room for headlines, and a
+  broken date no longer breaks the page.
+- get_snapshot marks a player who is ruled out with ruledOut and gives him no points before kickoff,
+  whoever ruled him out. It names the opponent with game status off and gives the real age of the
+  projections. In get_news a condition with no date has published null.
+- A renamed site keeps its own name when it cannot load, in messages and in the browser tool, and a
+  static site does not mention the background service.
+- The league tiles no longer cut off their words, a player on no team is not shown on bye,
+  and an alert that was partly out of date hands back what it dropped, so it can be sent again.
 
 ## 0.8.0
 

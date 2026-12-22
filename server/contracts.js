@@ -1,7 +1,7 @@
 import {bad} from './settings.js';
 // The designations a correction may set are the adapter's, so a tool offers exactly the vocabulary
 // the store accepts rather than a copy of it that drifts.
-import {ROSTER_STATUSES,STATUSES} from '../dist/overrides.js';
+import {POINT_LIMITS,ROSTER_STATUSES,STATUSES} from '../dist/overrides.js';
 const id={type:'string',minLength:1,maxLength:100},league={leagueId:id},limit={type:'integer',minimum:1,maximum:50},week={type:'integer',minimum:1,maximum:18};
 const schema=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false});
 export const contracts=[
@@ -18,7 +18,7 @@ export const contracts=[
  {name:'set_override',path:'/overrides/set',method:'POST',write:true,description:'Write down one correction to a player, or take your own back. A correction moves every number this app works out from that player’s projection: the start and sit call, the waiver rows, the defense plan and the trade model. A reason is required for anything you write and is stored as the correction’s note. Taking one back needs none. Your name is stamped on the record by the server from the name you gave at initialize, and a payload cannot claim a different one. Your corrections expire at the end of the week in until, which defaults to this week, so nothing you write outlives the week you were reasoning about. You may change and remove only your own corrections, never the owner’s and never another agent’s. Nothing here is written to Sleeper: a correction is local knowledge about a projection and never leaves this server. A correction is player-wide and applies in every league you can read, so leagueId only chooses the scoring the answer quotes the moved number in. Read a snapshot first for the player id, because a correction follows a Sleeper id and never a name.',inputSchema:schema({...league,
   playerId:id,
   reason:{type:'string',minLength:4,maxLength:200},
-  points:schema({multiplier:{type:'number'},delta:{type:'number'}}),
+  points:schema({multiplier:{type:'number',minimum:POINT_LIMITS.multiplier[0],maximum:POINT_LIMITS.multiplier[1]},delta:{type:'number',minimum:POINT_LIMITS.delta[0],maximum:POINT_LIMITS.delta[1]}}),
   status:{type:'string',enum:STATUSES},
   bodyPart:{type:'string',minLength:1,maxLength:40},
   rosterStatus:{type:'string',enum:ROSTER_STATUSES},
@@ -41,7 +41,7 @@ export function validate(value,s,path='input'){
   if(value.length<(s.minItems||0)||value.length>(s.maxItems||100)||s.uniqueItems&&new Set(value).size!==value.length)throw bad(`Invalid ${path} length or duplicates.`);
   value.forEach(v=>validate(v,s.items,path));
  }
- if(type==='integer'&&(value<s.minimum||value>s.maximum))throw bad(`${path} out of range.`);
+ if((type==='integer'||type==='number')&&(value<s.minimum||value>s.maximum))throw bad(`${path} out of range.`);
  if(type==='string'&&(value.length<(s.minLength||0)||value.length>(s.maxLength||1000)))throw bad(`${path} length out of range.`);
  return value;
 }

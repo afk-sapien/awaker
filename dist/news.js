@@ -41,10 +41,12 @@ const text = (value, limit = LIMITS.part) => {
   return trimmed ? trimmed.slice(0, limit) : null
 }
 // Sleeper sends news_updated in milliseconds and injury_start_date as a date, so both are read.
+// A time outside this century is a broken record rather than a date, and past the range a Date can hold
+// it would throw while the page is being drawn.
+const [EARLIEST, LATEST] = [Date.UTC(2000, 0), Date.UTC(2100, 0)]
 const when = value => {
-  if (typeof value === 'number' && Number.isFinite(value)) return value > 1e12 ? value : value * 1000
-  const parsed = Date.parse(typeof value === 'string' ? value : '')
-  return Number.isFinite(parsed) ? parsed : null
+  const at = typeof value === 'number' ? (value > 1e11 ? value : value * 1000) : Date.parse(typeof value === 'string' ? value : '')
+  return at >= EARLIEST && at < LATEST ? at : null
 }
 // ESPN's own article links are kept, and nothing else is. One of the fifty measured came back over
 // http, so the scheme is decided here rather than taken from the feed.
@@ -86,17 +88,18 @@ export function playerIndex(players) {
   if (!players || typeof players !== 'object') return {byEspnId: new Map(), byName: new Map()}
   const held = indexes.get(players)
   if (held) return held
-  const byEspnId = new Map(), byName = new Map(), teamOf = new Map()
+  const byEspnId = new Map(), byName = new Map(), teamOf = new Map(), espnOf = new Map()
   for (const [id, player] of Object.entries(players)) {
     if (!rosterable(player)) continue
     if (player.espn_id != null && !byEspnId.has(String(player.espn_id))) byEspnId.set(String(player.espn_id), id)
+    if (player.espn_id != null) espnOf.set(id, String(player.espn_id))
     teamOf.set(id, String(player.team).toUpperCase())
     const name = normaliseName(player.full_name || [player.first_name, player.last_name].filter(Boolean).join(' '))
     if (!name) continue
     // A name held by two rosterable players identifies neither, so it is dropped rather than guessed.
     byName.set(name, byName.has(name) ? null : id)
   }
-  const index = {byEspnId, byName, teamOf}
+  const index = {byEspnId, byName, teamOf, espnOf}
   indexes.set(players, index)
   return index
 }
@@ -111,6 +114,8 @@ export function resolveAthlete(index, {espnId, name} = {}, {teams = null} = {}) 
   if (espnId != null && index.byEspnId.has(String(espnId))) return {id: index.byEspnId.get(String(espnId)), match: 'id'}
   const found = index.byName.get(normaliseName(name))
   if (!found) return null
+  // Both sides carry ESPN's key and the keys differ, so this is another man with the same name.
+  if (espnId != null && index.espnOf.has(found) && index.espnOf.get(found) !== String(espnId)) return null
   if (teams?.length && !teams.includes(index.teamOf.get(found))) return null
   return {id: found, match: 'name'}
 }
@@ -223,7 +228,7 @@ export function readNews({players = {}, feed = null, ids = null, now = Date.now(
     const itemId = `condition:${id}`
     entry.items.unshift(itemId)
     conditions.push({id: itemId, kind: 'condition', source: SOURCES.sleeper.name, category: state.status || state.roster || 'Condition',
-      headline: conditionHeadline(state), published: state.updatedAt ?? now, link: null, players: [id], match: 'id',
+      headline: conditionHeadline(state), published: state.updatedAt, link: null, players: [id], match: 'id',
       matchedBy: {[id]: 'id'}, condition: state})
   }
   // An article about him that is newer than the record is the only warning available that a 24 hour
@@ -239,7 +244,7 @@ export function readNews({players = {}, feed = null, ids = null, now = Date.now(
   const ranked = {out: 0, doubtful: 1, questionable: 2, other: 3}
   conditions.sort((a, b) => (ranked[a.condition.tone] ?? 4) - (ranked[b.condition.tone] ?? 4) || b.published - a.published)
   articles.sort((a, b) => b.published - a.published)
-  const kept = [...conditions, ...articles.slice(0, Math.max(1, limit))], keptIds = new Set(kept.map(item => item.id))
+  const kept = [...conditions, ...articles.slice(0, Math.max(0, limit))], keptIds = new Set(kept.map(item => item.id))
   // A player's list points into the items that are actually returned, so a cap cannot leave a
   // reference to an item nobody can read.
   for (const entry of byPlayer.values()) entry.items = entry.items.filter(id => keptIds.has(id))

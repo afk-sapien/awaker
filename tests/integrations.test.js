@@ -71,7 +71,7 @@ test('MCP negotiates, validates tools, and preview calls cannot send notificatio
  // to record which agent wrote it. It is a label the client chose, not a credential.
  assert.deepEqual(named,['test']);
  assert.equal(clientName({name:'  Scout 1.0  '}),'Scout 1.0');
- for(const info of [{name:'bad/name'},{name:''},{},null,{name:7}])assert.equal(clientName(info),null,JSON.stringify(info));
+ for(const info of [{name:''},{},null,{name:7}])assert.equal(clientName(info),'unnamed',JSON.stringify(info));
 });
 test('the recap grades a finished week and degrades to a warning when a past week cannot be read',async()=>{
  const store=openStore(':memory:'),at=Date.now(),data=fixture(at),league=data.leagues[0];
@@ -451,6 +451,18 @@ test('a queued digest is rechecked before delivery and drops what no longer qual
  h.ideas=[];online=true;h.at+=120000;await worker.tick();assert.equal(sent.length,1);assert.equal(sent[0].title,'New waiver pickup');assert.equal(sent[0].items.length,1);
  online=false;h.waivers=[pickup(5),pickup(6,'late','d5')];h.at+=hour;await worker.tick();h.waivers=[];online=true;h.at+=120000;await worker.tick();
  assert.equal(sent.length,1);assert.equal(worker.status().outbox.at(-1).status,'expired');h.store.close();
+});
+// Every item is marked as sent when the digest is queued. One the recheck takes out was never pushed, so
+// it has to go back to being owed, whether or not the rest of the digest went out.
+test('an opportunity the recheck drops from a digest is still sent when it comes back',async()=>{
+ const h=harness();let online=false;const sent=[],worker=createWorker({store:h.store,service:h.service,now:()=>h.at,publish:async item=>{if(!online)throw Error('offline');sent.push(structuredClone(item))}});
+ h.config=alerting({waivers:true,cooldownHours:1});await worker.tick();h.ideas=[idea()];h.waivers=[pickup(5)];h.at+=hour;await worker.tick();
+ h.ideas=[];online=true;h.at+=120000;await worker.tick();
+ assert.deepEqual(sent.map(s=>s.title),['New waiver pickup'],'the trade was gone when the digest went out');
+ h.at+=2*hour;await worker.tick();assert.equal(sent.length,1);
+ h.ideas=[idea()];h.at+=2*hour;await worker.tick();
+ assert.deepEqual(sent.slice(1).map(s=>s.items.map(i=>i.kind)),[['trade']],'it was never pushed, so it is news, and the pickup that was pushed is not repeated');
+ h.at+=2*hour;await worker.tick();assert.equal(sent.length,2);h.store.close();
 });
 test('scan now runs immediately, keeps the baseline rule, and refuses when alerts are off',async()=>{
  const h=harness();h.config=alerting();h.ideas=[idea()];

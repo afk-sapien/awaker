@@ -8,7 +8,8 @@ import {lensFor} from './overrides.js';
 export function lineupComparisons(data,league){
  const slots=activeSlots(league),{ids,locks}=lockedLineup(data,league),current=data.week===(data.nfl?.week??data.week);
  const o=lensFor(data),players=o.players(data.players,data.week);
- const bye=id=>Object.keys(data.games||{}).length>0&&!data.games[players[id]?.team];
+ // With game status off the week's pairings still name every team that plays, so a bye is still known.
+ const week=Object.keys(data.games||{}).length?data.games:data.schedules?.[data.week]||{},bye=id=>Object.keys(week).length>0&&!week[players[id]?.team];
  const projection=id=>!id||id==='0'||current&&unavailable.includes(players[id]?.injury_status)&&(data.games[players[id].team]?.state??'pre')==='pre'||bye(id)?0:o.project(projected(data.projections[data.week]?.[id]?.stats,league.scoring_settings),id,data.week);
  const starters=slots.map((slot,index)=>({slot,index,id:ids[index],projection:projection(ids[index]),locked:index in locks}));
  const baseline=starters.every(s=>Number.isFinite(s.projection))?Math.round(starters.reduce((sum,s)=>sum+s.projection,0)*100)/100:null;
