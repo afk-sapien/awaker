@@ -30,7 +30,7 @@
   projections. In get_news a condition with no date has published null.
 - A renamed site keeps its own name when it cannot load, in messages and in the browser tool, and a
   static site does not mention the background service.
-- The league tile no longer cuts off its last line on a phone, a player on no team is not shown on bye,
+- The league tiles no longer cut off their words, a player on no team is not shown on bye,
   and an alert that was partly out of date hands back what it dropped, so it can be sent again.
 
 ## 0.8.0

@@ -232,6 +232,7 @@ test('a headline tile wraps at phone width instead of cutting its words off',asy
  const css=readFileSync(new URL('../dist/styles.css',import.meta.url),'utf8');
  const wrap='@media(max-width:760px){.league-tile strong{white-space:normal';
  assert.ok(css.includes(wrap));
+ assert.doesNotMatch(css.match(/\.league-tile span\{[^}]*\}/)[0],/nowrap|ellipsis/,'the line under the number wraps at every width');
  assert.ok(css.indexOf(wrap)>css.indexOf('.league-tile strong{white-space:nowrap'),'after the rule it undoes, or it does nothing');
 })
 
