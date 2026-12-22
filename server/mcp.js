@@ -11,12 +11,16 @@ export const serverVersion=JSON.parse(readFileSync(new URL('../package.json',imp
 // The client names itself at initialize and the bridge passes that name on, because a correction an
 // agent writes has to say which agent wrote it. It is a label the client chose, not a credential:
 // the token is what grants access, and the name only decides whose record this is.
-export const clientName=info=>{const name=typeof info?.name==='string'?info.name.trim().slice(0,40):'';return /^[\w .-]{1,40}$/.test(name)?name:null};
+// What a record's source cannot hold becomes a dash, and a client with nothing usable is unnamed. It is
+// never sent as no name at all, because a request with no name is how the owner's dashboard looks.
+export const clientName=info=>(typeof info?.name==='string'?info.name:'').replace(/[^\w .-]+/g,'-').slice(0,40).replace(/^[\s-]+|[\s-]+$/g,'')||'unnamed';
 export function createMcpHandler({call}){
  let initialized=false,ready=false,client=null;
  return async message=>{
   const reply=result=>({jsonrpc:'2.0',id:message.id,result});
   const error=(code,text)=>({jsonrpc:'2.0',id:message?.id??null,error:{code,message:text}});
+  // A reply to something this server never asked is not a request, so there is nothing to answer.
+  if(message?.jsonrpc==='2.0'&&message.method===undefined&&(Object.hasOwn(message,'result')||Object.hasOwn(message,'error')))return null;
   if(!message||message.jsonrpc!=='2.0'||typeof message.method!=='string'||Array.isArray(message))return error(-32600,'Invalid Request');
   const notification=!Object.hasOwn(message,'id');
   if(notification){if(message.method==='notifications/initialized'&&initialized)ready=true;return null}
@@ -50,12 +54,13 @@ export async function runMcp(){
  if(base.protocol!=='https:'&&!(base.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(base.hostname)))throw Error('Use HTTPS or a loopback API URL.');
  const handler=createMcpHandler({call:async(c,input,client)=>{
   const url=new URL(`/api/v1${c.path}`,base);if(c.method==='GET')for(const [k,v]of Object.entries(input))url.searchParams.set(k,v);
-  const response=await fetch(url,{method:c.method,redirect:'error',headers:{...(token?{Authorization:`Bearer ${token}`}:{}),...(client?{'X-Awaker-Agent':client}:{}),'Content-Type':'application/json'},body:c.method==='GET'?undefined:JSON.stringify(input),signal:AbortSignal.timeout(180000)});
+  const response=await fetch(url,{method:c.method,redirect:'error',headers:{...(token?{Authorization:`Bearer ${token}`}:{}),'X-Awaker-Agent':client||'unnamed','Content-Type':'application/json'},body:c.method==='GET'?undefined:JSON.stringify(input),signal:AbortSignal.timeout(180000)});
   const result = await readJsonResponse(response, 8 * 1024 * 1024)
   if (!response.ok) throw Error(result.error || `API error ${response.status}`)
   return result
  }});
  for await (const line of boundedLines(process.stdin)) {
+  if (line !== null && !line.trim()) continue
   let response
   try {
    if (line === null) throw Error('Request too large')

@@ -71,7 +71,7 @@ test('MCP negotiates, validates tools, and preview calls cannot send notificatio
  // to record which agent wrote it. It is a label the client chose, not a credential.
  assert.deepEqual(named,['test']);
  assert.equal(clientName({name:'  Scout 1.0  '}),'Scout 1.0');
- for(const info of [{name:'bad/name'},{name:''},{},null,{name:7}])assert.equal(clientName(info),null,JSON.stringify(info));
+ for(const info of [{name:''},{},null,{name:7}])assert.equal(clientName(info),'unnamed',JSON.stringify(info));
 });
 test('the recap grades a finished week and degrades to a warning when a past week cannot be read',async()=>{
  const store=openStore(':memory:'),at=Date.now(),data=fixture(at),league=data.leagues[0];

@@ -46,7 +46,7 @@ export function describeOverride(record, {week, agent = null, name = null}) {
     until: record.until,
     source: record.source,
     at: record.at,
-    mine: !!agent && record.source === `agent:${agent}`,
+    mine: record.source === (agent ? `agent:${agent}` : 'owner'),
     active: !expired(record, {week})
   }
 }

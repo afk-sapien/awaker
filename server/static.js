@@ -1,10 +1,12 @@
 import {gzipSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
+import {readFileSync} from 'node:fs'
 import {readFile, realpath} from 'node:fs/promises'
 import {resolve, extname, sep} from 'node:path'
 import {bad} from './settings.js'
 // The page's own declaration of what it reaches, so the policy below cannot fall behind the code.
 import {originsFor, requiredOrigins} from '../dist/origins.js'
+import {SITE_FILE, SITE_LIMIT, siteConfig} from '../dist/site.js'
 
 const policy = origins => [
   "default-src 'self'",
@@ -33,6 +35,16 @@ export const securityHeaders = {
 // saved; every response spreads this object as it is written, so the next one carries the new policy.
 export const applySources = sources => {
   securityHeaders['Content-Security-Policy'] = policy(originsFor(sources))
+}
+
+// What this deployment's own site.json switches off. The browser reads the same file through the same
+// siteConfig, so a host that says no to a source is heard by the page and by the service behind it.
+// Read once at startup, like the rest of the configuration. No file, or a broken one, is no opinion.
+export function readSiteSources(dist) {
+  try {
+    const text = readFileSync(resolve(dist, SITE_FILE), 'utf8')
+    return siteConfig(text.length > SITE_LIMIT ? null : JSON.parse(text)).sources
+  } catch { return {} }
 }
 
 export function json(res, status, value) {

@@ -47,12 +47,15 @@ export function createHttpServer({service, worker, ntfy, adminToken, agentToken,
   // Who is asking, by name. An agent that may write a correction has to be identifiable in the
   // record it writes, and the name is the client's own, so it is sanitised to exactly what an
   // override source accepts and never trusted for anything but a label. An agent token with no name
-  // is still an agent. A request with no name at all and owner access is the owner: the dashboard
-  // sends no such header, and an MCP client always does.
-  const agentName = req => {
+  // is still an agent, and so is a name that cannot be used. A request with no name at all and owner
+  // access is the owner: the dashboard sends no such header, and an MCP client always does. With no
+  // tokens set there is no owner access to go by, so a write that did not come from a page, which
+  // always names its origin, is an agent too.
+  const agentName = (req, auth) => {
     const raw = req.headers['x-awaker-agent']
-    const name = typeof raw === 'string' ? raw.trim().slice(0, 40) : ''
-    return /^[\w .-]{1,40}$/.test(name) ? name : null
+    if (raw === undefined) return auth === 'agent' || (open && req.method !== 'GET' && !req.headers.origin) ? 'unnamed' : null
+    const name = String(raw).trim().slice(0, 40)
+    return /^[\w .-]{1,40}$/.test(name) ? name : 'unnamed'
   }
 
   function role(req) {
@@ -139,14 +142,17 @@ export function createHttpServer({service, worker, ntfy, adminToken, agentToken,
           return
         }
         if (!auth) throw bad('Authorization required.', 401)
-        if (!req.headers.authorization && req.method !== 'GET' && req.headers.origin !== origin) {
+        const contract = contracts.find(item => path === `/api/v1${item.path}` && req.method === item.method)
+        // A browser names its origin on every write, and a wrong one was refused above. No origin at all
+        // is a program, and with no tokens set a program has no credential to show, so the tools answer
+        // it. Settings and the owner's own list are still only the page's to write.
+        const tool = open && contract && !req.headers.origin
+        if (!req.headers.authorization && req.method !== 'GET' && req.headers.origin !== origin && !tool) {
           throw bad('Same-origin request required.', 403)
         }
-        const contract = contracts.find(item => path === `/api/v1${item.path}` && req.method === item.method)
         if (contract) {
           const input = validate(req.method === 'GET' ? Object.fromEntries(new URL(req.url, origin).searchParams) : await body(req), contract.inputSchema)
-          const named = agentName(req)
-          const caller = {role: auth, agent: auth === 'agent' ? (named || 'unnamed') : named}
+          const caller = {role: auth, agent: agentName(req, auth)}
           json(res, 200, await compute(res, () => service[contract.call](input, {caller})))
           return
         }
