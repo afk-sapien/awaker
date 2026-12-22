@@ -186,6 +186,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 
 /* Headline tiles say good or bad with an edge, never with colored text alone. */
 .league-tile.tile-good{box-shadow:inset 0 3px 0 var(--green)}.league-tile.tile-warn{box-shadow:inset 0 3px 0 #d99a2b}.league-tile.tile-bad{box-shadow:inset 0 3px 0 var(--orange)}.league-tile strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:760px){.league-tile strong{white-space:normal;overflow-wrap:anywhere}}
 .waiver-table tr.waiver-upgrade>td:first-child{box-shadow:inset 3px 0 0 var(--green)}.waiver-table tr.waiver-none>td{opacity:.6}.waiver-table tr.waiver-none>td:last-child{opacity:1}
 .league-card.winning{box-shadow:inset 0 3px 0 var(--green)}.league-card.trailing{box-shadow:inset 0 3px 0 var(--orange)}.league-card.winning .card-standing{color:var(--green)}.league-card.trailing .card-standing{color:#a3401a}
 .league-tile .tile-text{font-family:'DM Sans',system-ui,sans-serif;font-size:19px;font-weight:700;letter-spacing:-.3px;line-height:1.75}

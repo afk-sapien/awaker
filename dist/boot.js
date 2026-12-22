@@ -8,7 +8,8 @@ window.awaker = {staticMode: document.querySelector('meta[name="awaker:mode"]')?
 function failed(message) {
   if (message) console.error(message)
   if (!document.querySelector('.sidebar')) {
-    document.getElementById('app').textContent = 'Awaker could not load. Refresh the page to try again.'
+    // No name here: a host's own name comes from site.json, which this script never reads.
+    document.getElementById('app').textContent = 'This page could not load. Refresh the page to try again.'
   }
 }
 // A script that fails to download fires error on its own element, which only a capturing listener sees.

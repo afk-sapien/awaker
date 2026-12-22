@@ -186,6 +186,55 @@ test('a host can rename the app and add footer links, and nothing else about the
  assert.equal((await draw('watch')).before,plain,'and a host that configured nothing sees the page it had');
 })
 
+// The words the page writes away from the drawn views: the tool a browser agent reads, and the two
+// places that name the service when a correction is saved.
+test('a renamed app carries its name into the browser tool and the corrections',async()=>{
+ const {DEFAULT_SITE,siteConfig}=await import('../dist/site.js');
+ const {watchroomTool}=await import('../dist/ui/browser-tool.js');
+ const {writeOverrides}=await import('../dist/ui/overrides.js');
+ start();
+ const plain=watchroomTool();
+ assert.equal(plain.name,'read_awaker_watchroom');
+ assert.match(plain.description,/currently available in Awaker\.$/);
+ assert.deepEqual(plain.annotations,{readOnlyHint:true,untrustedContentHint:true});
+ const read=plain.execute({});
+ assert.equal(read.demo,true);assert.ok(read.players.length>0&&read.players.every(p=>p.name));
+ assert.throws(()=>plain.execute({week:1}),/takes no arguments/);
+ const fetched=globalThis.fetch;
+ try{
+  S.site=siteConfig({name:'WideAwake'});
+  const tool=watchroomTool();
+  assert.equal(tool.name,'read_awaker_watchroom','an agent that learned the tool keeps finding it');
+  assert.match(tool.description,/currently available in WideAwake\.$/);
+  S.serviceMode=true;
+  assert.doesNotMatch((await draw('settings')).before,/awaker/i);
+  S.data.demo=false;globalThis.fetch=async()=>{throw TypeError('offline')};
+  assert.equal(await writeOverrides([]),'Your override was applied here but could not be saved to the WideAwake service.');
+ }finally{globalThis.fetch=fetched;S.serviceMode=false;S.site=DEFAULT_SITE;start()}
+})
+
+// A static host has no service and no way to add one from the page, so naming it as a requirement
+// reads as something the visitor forgot to do.
+test('My leagues mentions the background service only where one can be added',async()=>{
+ start();
+ try{
+  assert.match((await draw('settings')).before,/External notifications require the optional background service\./);
+  S.staticMode=true;
+  const html=(await draw('settings')).before;
+  assert.doesNotMatch(html,/background service|External notifications/);
+  assert.match(html,/FAAB bids are not yet included\. Trade estimates use/,'and the sentences around it still read');
+ }finally{S.staticMode=false}
+})
+
+// The first tile holds a sentence rather than a score, and half a phone is too narrow for it on one line.
+test('a headline tile wraps at phone width instead of cutting its words off',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const css=readFileSync(new URL('../dist/styles.css',import.meta.url),'utf8');
+ const wrap='@media(max-width:760px){.league-tile strong{white-space:normal';
+ assert.ok(css.includes(wrap));
+ assert.ok(css.indexOf(wrap)>css.indexOf('.league-tile strong{white-space:nowrap'),'after the rule it undoes, or it does nothing');
+})
+
 // One sizing decision for every view: the controls that were smaller than 24px are brought up to
 // 24px on a phone, and the footer credit joins the row of footer links instead of sitting inside a
 // sentence. Written against the stylesheet rather than a browser, so the rule cannot be dropped

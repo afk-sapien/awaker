@@ -452,6 +452,18 @@ test('a queued digest is rechecked before delivery and drops what no longer qual
  online=false;h.waivers=[pickup(5),pickup(6,'late','d5')];h.at+=hour;await worker.tick();h.waivers=[];online=true;h.at+=120000;await worker.tick();
  assert.equal(sent.length,1);assert.equal(worker.status().outbox.at(-1).status,'expired');h.store.close();
 });
+// Every item is marked as sent when the digest is queued. One the recheck takes out was never pushed, so
+// it has to go back to being owed, whether or not the rest of the digest went out.
+test('an opportunity the recheck drops from a digest is still sent when it comes back',async()=>{
+ const h=harness();let online=false;const sent=[],worker=createWorker({store:h.store,service:h.service,now:()=>h.at,publish:async item=>{if(!online)throw Error('offline');sent.push(structuredClone(item))}});
+ h.config=alerting({waivers:true,cooldownHours:1});await worker.tick();h.ideas=[idea()];h.waivers=[pickup(5)];h.at+=hour;await worker.tick();
+ h.ideas=[];online=true;h.at+=120000;await worker.tick();
+ assert.deepEqual(sent.map(s=>s.title),['New waiver pickup'],'the trade was gone when the digest went out');
+ h.at+=2*hour;await worker.tick();assert.equal(sent.length,1);
+ h.ideas=[idea()];h.at+=2*hour;await worker.tick();
+ assert.deepEqual(sent.slice(1).map(s=>s.items.map(i=>i.kind)),[['trade']],'it was never pushed, so it is news, and the pickup that was pushed is not repeated');
+ h.at+=2*hour;await worker.tick();assert.equal(sent.length,2);h.store.close();
+});
 test('scan now runs immediately, keeps the baseline rule, and refuses when alerts are off',async()=>{
  const h=harness();h.config=alerting();h.ideas=[idea()];
  let status=await h.worker.scan();assert.equal(status.scan.manual,true);assert.deepEqual(status.scan.kinds.trade,{found:1,fresh:0,baseline:true});assert.equal(h.calls,0);assert.deepEqual(status.scan.top,['League: A for B. Projected +4.0 points/week; partner +3.0.']);

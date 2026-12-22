@@ -12,6 +12,7 @@
 // over the data ignore it.
 import {createOverrides} from '../overrides.js';
 import {S} from './state.js';
+import {named} from './core.js';
 
 export const STORAGE_KEY='sunday-overrides';
 // Stored records are trusted in shape only. normalise() in the adapter drops bad fields, so a list
@@ -70,7 +71,7 @@ export function writeOverrides(list){
  if(!S.serviceMode||S.data?.demo)return Promise.resolve(warning);
  return fetch('/api/v1/overrides',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({overrides:own})})
   .then(r=>{if(!r.ok)throw Error();return warning})
-  .catch(()=>'Your override was applied here but could not be saved to the Awaker service.');
+  .catch(()=>named('Your override was applied here but could not be saved to the Awaker service.'));
 }
 // One owner record per player, so editing in place is the normal path and two of the owner's own can
 // never disagree. An agent's record on the same player goes, here and in the service, because the
