@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The container image takes Alpine's patched packages when it is built, on a newer Node 24 base. This
+  clears five HIGH vulnerabilities in OpenSSL and BusyBox: CVE-2026-107494, CVE-2026-124709,
+  CVE-2026-124747, CVE-2026-140044 and CVE-2026-38754.
+
 ## 0.8.0
 
 - A player's news and condition, from Sleeper always and ESPN by choice. One module reads them, so

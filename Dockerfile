@@ -1,4 +1,6 @@
-FROM node:24-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+# The base image is rebuilt less often than Alpine publishes fixes, so take the patched packages at build time.
+RUN apk upgrade --no-cache
 # The app needs Node only. Remove package managers and their unused dependencies.
 RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 LABEL org.opencontainers.image.source="https://github.com/afk-sapien/awaker" \
