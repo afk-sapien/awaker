@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
 - The container image takes Alpine's patched packages when it is built, on a newer Node 24 base. This
   clears five HIGH vulnerabilities in OpenSSL and BusyBox: CVE-2026-107494, CVE-2026-124709,
