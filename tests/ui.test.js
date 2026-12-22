@@ -191,7 +191,7 @@ test('a host can rename the app and add footer links, and nothing else about the
 test('a renamed app carries its name into the browser tool and the corrections',async()=>{
  const {DEFAULT_SITE,siteConfig}=await import('../dist/site.js');
  const {watchroomTool}=await import('../dist/ui/browser-tool.js');
- const {writeOverrides}=await import('../dist/ui/overrides.js');
+ const {forgetUnsent,writeOverrides}=await import('../dist/ui/overrides.js');
  start();
  const plain=watchroomTool();
  assert.equal(plain.name,'read_awaker_watchroom');
@@ -209,8 +209,8 @@ test('a renamed app carries its name into the browser tool and the corrections',
   S.serviceMode=true;
   assert.doesNotMatch((await draw('settings')).before,/awaker/i);
   S.data.demo=false;globalThis.fetch=async()=>{throw TypeError('offline')};
-  assert.equal(await writeOverrides([]),'Your override was applied here but could not be saved to the WideAwake service.');
- }finally{globalThis.fetch=fetched;S.serviceMode=false;S.site=DEFAULT_SITE;start()}
+  assert.match(await writeOverrides([{player:'p1',points:{delta:1},source:'owner',at:1}]),/could not be saved to the WideAwake service\./);
+ }finally{globalThis.fetch=fetched;S.serviceMode=false;S.site=DEFAULT_SITE;S.overrides=[];forgetUnsent();start()}
 })
 
 // A static host has no service and no way to add one from the page, so naming it as a requirement

@@ -16,7 +16,7 @@ After installing the Python package, run `awaker setup`, then `awaker service`. 
 
 `AWAKER_HOST` defaults to loopback. `PORT` defaults to 4173. Update `AWAKER_PUBLIC_URL` and `AWAKER_API_URL` if you change it. `SLEEPER_USERNAME` is required and fixes the account the service reports on. The browser and API cannot change it, which keeps an open service delivering notifications for your leagues only. `awaker service --username NAME` sets it from the command line. `NTFY_URL`, `NTFY_TOPIC` and `NTFY_TOKEN` still work as defaults: only the topic is required, and they apply until notification settings are saved in the browser, which then take over. **Forget these settings** returns to them. SQLite state defaults to `data/awaker.sqlite`, overridable with `AWAKER_DB`. The service uses Node's built-in SQLite support, which Node 22 labels experimental.
 
-With tokens configured, the owner signs in using an eight-hour, HttpOnly, SameSite=Strict cookie. Sessions expire on service restart. Agent credentials authorize only the six analysis capabilities below. Rotate either token in the environment and restart to revoke it. API and ntfy tokens are never returned to the browser, stored in browser preferences, or included in reports. A saved ntfy token lives in the service database, can be replaced or removed but not read back, and is discarded when the ntfy server changes so it is never sent to a different host. Serve remote access through a TLS reverse proxy. Preserve the configured Host header. HTTPS is required for MCP-to-API connections other than loopback.
+With tokens configured, the owner signs in using an eight-hour, HttpOnly, SameSite=Strict cookie. Sessions expire on service restart. Agent credentials authorize only the tools below. Rotate either token in the environment and restart to revoke it. API and ntfy tokens are never returned to the browser, stored in browser preferences, or included in reports. A saved ntfy token lives in the service database, can be replaced or removed but not read back, and is discarded when the ntfy server changes so it is never sent to a different host. Serve remote access through a TLS reverse proxy. Preserve the configured Host header. HTTPS is required for MCP-to-API connections other than loopback.
 
 ## Connect a coding agent
 
@@ -30,7 +30,7 @@ Configure a generic stdio MCP server using an absolute path to `server/mcp.js`, 
       "args": ["/absolute/path/to/awaker/server/mcp.js"],
       "env": {
         "AWAKER_API_URL": "http://127.0.0.1:4173",
-        "AWAKER_AGENT_TOKEN": "YOUR_READ_ONLY_AGENT_TOKEN"
+        "AWAKER_AGENT_TOKEN": "YOUR_AGENT_TOKEN"
       }
     }
   }
@@ -47,12 +47,19 @@ Adapt the container format to your agent's MCP configuration. The service runs s
 | `get_opportunities` | `GET /api/v1/opportunities` | Optional `leagueId` |
 | `preview_digest` | `POST /api/v1/digests/preview` | Optional `period`: `daily` or `weekly` |
 | `get_recap` | `POST /api/v1/recap` | Optional `leagueId`, integer `week` (1–18); defaults to the last finished week |
+| `get_news` | `POST /api/v1/news` | Optional `leagueId`, `playerIds` (up to 60), `limit` (1–100 headlines) |
+| `get_snapshot` | `POST /api/v1/snapshot` | Optional `leagueId`, `newsLimit` (0–100 headlines) |
+| `set_override` | `POST /api/v1/overrides/set` | `playerId`, and `reason` with at least one of `points`, `status`, `bodyPart`, `rosterStatus`. The schema in `tools/list` has the rest |
 
 HTTP callers send `Authorization: Bearer <agent token>` when tokens are configured, and no header when they are not. GET inputs are query parameters. POST inputs are JSON. Unknown fields, invalid player packages, and excluded leagues are rejected. Example requests in natural language: “Find mutually beneficial trades in my leagues,” “Show my current matchups and player status,” or “Preview this week's summary.” Previews never send notifications.
 
 A recap reads one finished week for every team in a league. It reports each roster's result, the points it left on its bench, and the moves processed that week, each waiver claim and free agent graded against what the players involved scored. Start/sit calls are graded twice, because the two numbers answer different questions: `left` is the gap to the best lineup the roster could have fielded, which is hindsight, while `cost` is the gap to the lineup the projections advised before kickoff, which is the part a manager could have acted on. A decision is `avoidable` only when the projections favored the benched player, `defensible` when they favored the player who started, and `toss-up` in between. A week's verdict is not a season's: a pickup that looks wasted can age well. Moves are graded on the week they can first affect rather than the week Sleeper files them under, because waivers clear after the games and a player's points only count toward a move made before his own kickoff; a move whose week has not been played carries `played: false` and no verdict. Kicker projections recover Sleeper's combined 50-plus field goal bucket, which leagues score as 50-59 and 60-plus.
 
-Responses include schema version, season/week, source fetch times, available upstream timestamps, demo status, completeness, and warnings. Missing projections remain unavailable. Searches reuse the browser's trade and waiver engines, retain owner protections, and cap each league's trade search at 10,000 pairs. Results explain both managers' projected gains and realism checks. Every capability is read-only toward Sleeper.
+Responses include schema version, season/week, source fetch times, available upstream timestamps, demo status, completeness, and warnings. Missing projections remain unavailable. Searches reuse the browser's trade and waiver engines, retain owner protections, and cap each league's trade search at 10,000 pairs. Results explain both managers' projected gains and realism checks. Every capability is read-only toward Sleeper. `set_override` is the one tool that writes, and what it writes is a correction kept in this service.
+
+A correction carries the name of whoever wrote it. An agent is named by its MCP client name, or by the `X-Awaker-Agent` header over HTTP, and can change only its own. With no tokens configured there is no sign-in to tell the owner from an agent, so a write that does not come from the dashboard counts as an agent's. The dashboard sends the service only what changed, so two open browsers and an agent do not overwrite each other, and a change that could not be saved stays on the page and is sent again at the next refresh.
+
+A source switched off in `site.json` is off for the service as well as for the page. Off wins over the setting saved in the service.
 
 ## Scheduling and alert behavior
 

@@ -44,6 +44,16 @@ export function slimPlayers(players,leagues=[]){
  for(const l of leagues)for(const r of l.rosters||[])for(const id of [...(r.players||[]),...(r.reserve||[]),...(r.taxi||[])])if(!out[id]&&players[id])out[id]=Object.fromEntries([...FIELDS.filter(k=>players[id][k]!=null).map(k=>[k,players[id][k]]),...(rosterStatus(players[id])?[['status',players[id].status]]:[])]);
  return out;
 }
+// The last scoreboard read, for when ESPN does not answer. Who plays whom and when does not change, but
+// the states were true when it was read, so a kickoff that has passed since then is not still to come.
+const GAME=5*3600000;
+export function heldGames(games,now){
+ if(!games||!Object.keys(games).length)return null;
+ return Object.fromEntries(Object.entries(games).map(([team,g])=>{
+  const since=now-Date.parse(g.start);
+  return [team,g.state!=='post'&&since>=0?{...g,state:since<GAME?'in':'post'}:g];
+ }));
+}
 export function createProvider(store){
  api.setPersistence((key,value)=>value===undefined?store.get(`cache:${key}`):store.set(`cache:${key}`,value));
  const provider=async(settings,{outlook=false,force=false}={})=>{
@@ -75,7 +85,7 @@ export function createProvider(store){
   const jobsExtra=defenseWeeks(week).flatMap(w=>[...(gameStatus?[{name:`schedule/${w}`,key:`games:${season}:${w}`,ttl:w===week?900000:3600000,week:w,type:'schedule',run:api.scoreboard(season,w,{force,ttl:w===week?30000:3600000})}]:[]),{name:`projections/${w}`,key:`projections:${season}:${w}`,ttl:3600000,week:w,type:'projection',run:api.projections(season,w,{force})}]);
   jobsExtra.push({name:'trends',key:'https://api.sleeper.app/v1/players/nfl/trending/add?lookback_hours=24&limit=100',ttl:900000,type:'trends',run:api.trends({force})});
   const results=await Promise.allSettled(jobsExtra.map(j=>j.run));
-  results.forEach((r,i)=>{const j=jobsExtra[i];if(r.status==='rejected'){errors.push(`${j.name} unavailable`);return}source(j.name,j.key,j.ttl);if(j.type==='schedule'){data.schedules[j.week]=r.value;if(j.week===week)data.games=r.value}if(j.type==='projection'){data.projections[j.week]=r.value;const times=Object.values(r.value).map(p=>Number(p.updated_at)).filter(Number.isFinite);if(times.length)sources.at(-1).sourceUpdatedAt=Math.max(...times)}if(j.type==='trends')data.trends=r.value});
+  results.forEach((r,i)=>{const j=jobsExtra[i];if(r.status==='rejected'){errors.push(`${j.name} unavailable`);const held=j.type==='schedule'&&heldGames(store.get(`cache:${j.key}`)?.value,now);if(!held)return;r={value:held}}source(j.name,j.key,j.ttl);if(j.type==='schedule'){data.schedules[j.week]=r.value;if(j.week===week)data.games=r.value}if(j.type==='projection'){data.projections[j.week]=r.value;const times=Object.values(r.value).map(p=>Number(p.updated_at)).filter(Number.isFinite);if(times.length)sources.at(-1).sourceUpdatedAt=Math.max(...times)}if(j.type==='trends')data.trends=r.value});
   // With game status off there is no kickoff, quarter or score to be had, but who plays whom is in
   // Sleeper's projections, so the weeks ahead still know their matchups and their byes. games stays
   // empty on purpose: anything reading it is asking whether a game has started, and nothing here knows.

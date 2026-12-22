@@ -69,10 +69,12 @@ from Sleeper's own:
 - `points` what the app uses, after corrections.
 - `sleeperPoints` what Sleeper projected.
 - `correctedBy` the source of the correction in force, or null.
+- `ruledOut` true, and only present, when he is ruled out this week and his game has not started.
 
-`points: null` with `correctedBy` set means someone asserted the player will not play. `points: null`
-with `correctedBy` null means Sleeper projected nothing for him. Out, IR, PUP and Sus withhold the
-projection rather than promising a zero.
+`points: null` with `ruledOut` means he will not play, and `correctedBy` names whoever asserted it when
+it was not Sleeper. `points: null` without `ruledOut` means Sleeper projected nothing for him. Out, IR,
+PUP and Sus withhold the projection rather than promising a zero. Once his game has started, the
+pregame number Sleeper gave stands. A points correction never takes a projection below zero.
 
 `scoring` lists only the categories a league actually scores, and `unusedCategories` counts the
 zeroes left out, so a projection is only ever argued in categories the league pays for.
@@ -98,9 +100,12 @@ time and a link is taken from ESPN. No article body is stored, returned or shown
 
 NFL game status, meaning kickoff time, quarter, clock and score, is the other thing ESPN is asked for
 and it has a switch of its own. With it off nothing reaches ESPN at all, and who plays whom and who is
-on bye are read from the team and opponent that Sleeper puts on every projection. That schedule says
+on bye are read from the team and opponent that Sleeper puts on every projection. A snapshot then gives
+a player's `game` with `home` and `state` null. That schedule says
 nothing about whether a game has started and nothing about which side is at home, so with the switch
-off no answer claims a game is live, final or yet to start.
+off no answer claims a game is live, final or yet to start. Lineup advice cannot tell who has already
+played either, and `limitations` says so. When ESPN is on and does not answer, the service keeps the
+last schedule it read, reports it stale and lists the failure in `warnings`.
 
 A headline is joined to a player by ESPN's athlete id where Sleeper carries one, and otherwise by a
 normalised full name. Every item records which key found it. A name-joined headline is not identity.

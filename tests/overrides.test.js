@@ -164,10 +164,11 @@ test('one correction moves the lineup, the start and sit call, the waiver row an
  assert.equal(halved.season,12);assert.equal(halved.gain,8);
  assert.notEqual(halved.fingerprint,'none');
  // Ruling him out is not a projection of zero: the lineup loses the slot rather than filling it
- // with a zero, and the season model has no estimate to offer at all.
+ // with a zero. The season model counts the weeks he is out as the zeroes he will score, so one week
+ // missed does not leave his whole season, or an offer for him, with no estimate.
  const out=readAll([record({status:'Out',bodyPart:'Hamstring'})]);
  assert.equal(out.baseline,20);assert.equal(out.startSit,null);assert.equal(out.swap,10);
- assert.equal(out.season,null);assert.equal(out.gain,null);
+ assert.equal(out.season,0);assert.equal(out.gain,8);
 });
 
 test('and every one of them comes back when the correction expires or is removed',()=>{

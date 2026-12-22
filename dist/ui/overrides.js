@@ -55,31 +55,69 @@ export const ownRecords=(list=S.overrides||[])=>list.filter(isOwn);
 export const agentRecords=(list=S.overrides||[])=>list.filter(record=>!isOwn(record));
 function applied(list){S.overrides=list;S.overridesRev=(S.overridesRev||0)+1;cached=null;dropDerived();syncOverrides()}
 
-// The owner's whole list is replaced at once, exactly as the preferences are saved: there is no
-// partial edit to merge and the service validates what it is sent. localStorage is written first so a
-// static host and a service both keep working, and the service call is what makes the corrections
-// visible to the digest, the alerts and an agent.
-//
-// Only the owner's records are sent. An agent's are held by the service, which merges them back, so a
-// tab that has been open since this morning cannot delete a correction an agent wrote since by not
-// knowing it existed.
+// What the service has not yet confirmed, by player: the record to store, or null to take it back.
+// Only a change is sent, never the whole list, so a tab that has been open since this morning cannot
+// delete a correction written elsewhere since by not knowing it existed. A change the service did not
+// answer for stays here, is laid over the next refresh and is sent again before it.
+const unsent=new Map();
+export const forgetUnsent=()=>unsent.clear();
+// One request at a time, so two quick edits cannot arrive in the wrong order.
+let line=Promise.resolve();
+const inLine=task=>{const run=line.then(task,task);line=run.catch(()=>{});return run};
+const request=(path,options)=>fetch(path,{...options,headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000)});
+// The service reads at most 64 KB a request, and a record with a full note and reason is under two.
+const PER_REQUEST=25,REFUSED=[400,409,413,422];
+export function sendOverrides(){
+ return inLine(async()=>{
+  const waiting=[...unsent];let warning=null;
+  for(let i=0;i<waiting.length;i+=PER_REQUEST){
+   const batch=waiting.slice(i,i+PER_REQUEST);let response;
+   const body=JSON.stringify({set:batch.filter(([,c])=>c.record).map(([,c])=>c.record),remove:batch.filter(([,c])=>!c.record).map(([id])=>id)});
+   try{response=await request('/api/v1/overrides',{method:'PUT',body})}catch{response=null}
+   const refused=REFUSED.includes(response?.status);
+   if(!response?.ok&&!refused)return named('Your override was applied here but could not be saved to the Awaker service. It will be sent again at the next refresh.');
+   // Only what was sent: an edit made while this was on its way is a newer entry and still waits.
+   for(const [id,change] of batch)if(unsent.get(id)===change)unsent.delete(id);
+   if(refused){const reason=(await response.json().catch(()=>null))?.error;warning=`${named('The Awaker service refused this correction.')}${reason?` ${reason}`:''}`}
+  }
+  return warning;
+ });
+}
+// A refresh sends what is waiting, then notes what is still unsent. Its answer was read by the service
+// before anything done here since, so an edit made in between keeps the list on the page.
+export async function beforeRefresh(){
+ await (unsent.size?sendOverrides():line);
+ return {held:[...unsent],rev:S.overridesRev};
+}
+export function takeServiceOverrides(list,{held,rev}){
+ if(S.overridesRev!==rev)return;
+ const changed=new Map(held);
+ S.overrides=[...list.filter(r=>{const change=changed.get(String(r.player));return !change||!change.record&&!isOwn(r)}),...held.map(([,change])=>change.record).filter(Boolean)];
+ S.overridesRev++;
+}
+// localStorage is written first so a static host and a service both keep working, and the service
+// call is what makes the corrections visible to the digest, the alerts and an agent. An agent's
+// records are the service's and are never sent back. The demo's corrections are for trying the page
+// out and are kept nowhere.
 export function writeOverrides(list){
+ const before=ownRecords(),own=ownRecords(list);
  applied(list);
- const own=ownRecords(list);
+ if(S.data?.demo)return Promise.resolve(null);
  let warning=null;
  try{localStorage.setItem(STORAGE_KEY,JSON.stringify(own))}catch{warning='Browser storage is unavailable; this override will be lost when you close the page.'}
- if(!S.serviceMode||S.data?.demo)return Promise.resolve(warning);
- return fetch('/api/v1/overrides',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({overrides:own})})
-  .then(r=>{if(!r.ok)throw Error();return warning})
-  .catch(()=>named('Your override was applied here but could not be saved to the Awaker service.'));
+ if(!S.serviceMode)return Promise.resolve(warning);
+ const had=new Set(before),players=new Set(own.map(r=>String(r.player)));
+ for(const r of before)if(!players.has(String(r.player)))unsent.set(String(r.player),{record:null});
+ for(const r of own)if(!had.has(r))unsent.set(String(r.player),{record:r});
+ return unsent.size?sendOverrides().then(failure=>failure??warning):Promise.resolve(warning);
 }
 // One owner record per player, so editing in place is the normal path and two of the owner's own can
 // never disagree. An agent's record on the same player goes, here and in the service, because the
 // owner has the last word on their own roster.
 export function setOverride(record){
  if(!record?.player)return Promise.resolve('That override has no player.');
- const kept=(S.overrides||[]).filter(r=>String(r.player)!==String(record.player));
- return writeOverrides([...kept,{...record,player:String(record.player),source:'owner',at:Date.now()}]);
+ const kept=(S.overrides||[]).filter(r=>String(r.player)!==String(record.player)),season=Number(S.data?.nfl?.season)||null;
+ return writeOverrides([...kept,{season,...record,player:String(record.player),source:'owner',at:Date.now()}]);
 }
 export function removeOverride(id){
  return writeOverrides((S.overrides||[]).filter(r=>String(r.player)!==String(id)||!isOwn(r)));
@@ -90,8 +128,7 @@ export function clearOverrides(){return writeOverrides(agentRecords())}
 // rather than a whole-list save, because the list the browser holds is not the authority on them.
 function service(path,options,failure){
  if(!S.serviceMode||S.data?.demo)return Promise.resolve(null);
- return fetch(path,{...options,headers:{'Content-Type':'application/json',...options.headers}})
-  .then(r=>{if(!r.ok)throw Error();return null}).catch(()=>failure);
+ return inLine(()=>request(path,options)).then(r=>{if(!r.ok)throw Error();return null}).catch(()=>failure);
 }
 export function removeAgentOverride(id,league=null){
  applied((S.overrides||[]).filter(r=>isOwn(r)||String(r.player)!==String(id)||(r.league??null)!==(league??null)));

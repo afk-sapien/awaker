@@ -214,6 +214,10 @@ export function createService({store,provider,now=Date.now,username:pinned='',si
  }
  // horizon 'current' ranks pickups for this week. 'next' and 'season' hold one pickup and drop across
  // future weeks, as the waiver view does, and report the gain per week so one threshold fits all three.
+ // With no game status nothing is locked, so advice may name a man who has already played. The owner
+ // can choose that, so it is a limitation the reader is told about and never a warning, which would
+ // mark the answer incomplete and hold back every report.
+ const blind=d=>!Object.keys(d.games||{}).length,BLIND='NFL game status is off or unavailable, so lineup advice cannot tell which games have started. Check before swapping anyone.';
  async function opportunities({leagueId,horizon='current'}={},options={}){
   const future=horizon!=='current',d=await load({...options,outlook:future}),results=[],warnings=[],prefs=settings().preferences;
   const weeks=future?waiverWeeks(d.week,horizon,prefs.waiverEndWeek||17).filter(w=>d.outlook?.weeks.includes(w)):[d.week];
@@ -224,7 +228,7 @@ export function createService({store,provider,now=Date.now,username:pinned='',si
    if(!complete)warnings.push(`${l.name}: a starting slot has nobody available to fill it`);
    results.push({leagueId:l.league_id,league:l.name,lineup:{...best,current:ids,gain,complete},waivers:(future?futureWaiverRows(d,l,{...d.outlook,weeks},prefs):waiverRows(d,l,prefs)).map(r=>({...r,perWeek:r.gain===null?null:r.gain/weeks.length,benchPerWeek:r.status==='bench'?r.benchGain/weeks.length:null,name:name(d,r.id),dropName:r.drop?name(d,r.drop):null}))});
   }catch(e){warnings.push(`${l.name}: ${reason(e)}`)}}
-  return envelope(d,{opportunities:results,horizon,weeks},warnings);
+  return envelope(d,{opportunities:results,horizon,weeks,limitations:blind(d)?[BLIND]:[]},warnings);
  }
  // A finished week, judged twice: against the most the roster could have scored, and against the
  // lineup the projections advised at kickoff. Only the second gap was a decision anyone could have
@@ -261,7 +265,7 @@ export function createService({store,provider,now=Date.now,username:pinned='',si
  }
  async function digest({period='daily'}={}){
   const [state,opps,trade]=await Promise.all([status(),opportunities(),trades({limit:3})]);
-  const actions=[...opps.opportunities.flatMap(l=>[...(l.lineup.complete&&l.lineup.gain>.25?[{type:'lineup',leagueId:l.leagueId,league:l.league,gain:l.lineup.gain,text:`${l.league}: lineup changes project +${l.lineup.gain.toFixed(1)} points this week.`}]:[]),...l.waivers.filter(w=>w.status==='upgrade').slice(0,1).map(w=>({type:'waiver',leagueId:l.leagueId,league:l.league,gain:w.gain,text:`${l.league}: add ${w.name}${w.dropName?`, drop ${w.dropName}`:''}; projected +${w.gain.toFixed(1)} points this week.`}))]),...trade.ideas.map(t=>({...t,text:`${t.league}: ${t.send.join(' + ')} for ${t.receive.join(' + ')}; projected +${t.gain.toFixed(1)} points/week (partner +${(t.gainB/t.weeks).toFixed(1)}).`}))].sort((a,b)=>b.gain-a.gain).slice(0,3);
+  const actions=[...opps.opportunities.flatMap(l=>[...(l.lineup.complete&&l.lineup.gain>.25?[{type:'lineup',leagueId:l.leagueId,league:l.league,gain:l.lineup.gain,text:`${l.league}: lineup changes project +${l.lineup.gain.toFixed(1)} points this week.${opps.limitations.length?' Check which games have started first.':''}`}]:[]),...l.waivers.filter(w=>w.status==='upgrade').slice(0,1).map(w=>({type:'waiver',leagueId:l.leagueId,league:l.league,gain:w.gain,text:`${l.league}: add ${w.name}${w.dropName?`, drop ${w.dropName}`:''}; projected +${w.gain.toFixed(1)} points this week.`}))]),...trade.ideas.map(t=>({...t,text:`${t.league}: ${t.send.join(' + ')} for ${t.receive.join(' + ')}; projected +${t.gain.toFixed(1)} points/week (partner +${(t.gainB/t.weeks).toFixed(1)}).`}))].sort((a,b)=>b.gain-a.gain).slice(0,3);
   const warnings=[...new Set([...state.warnings,...opps.warnings,...trade.warnings])],previous=store.get('worker',{}).reports?.find(r=>r.period===period&&(r.delivery==='accepted'||r.delivery==='archived'));
   const changed=actions.filter(a=>!previous?.actions.some(p=>p.text===a.text));
   const text=[`Awaker ${period} report · Week ${state.week}${state.demo?' · SAMPLE DATA':''}`,state.leagues.map(l=>`${l.name}: ${Number.isFinite(l.matchup?.points)?l.matchup.points.toFixed(1):'unavailable'} matchup points`).join('\n'),...actions.map(a=>a.text),changed.length?`${changed.length} new or changed recommendation(s).`:'No material changes.',warnings.length?`Data limitations: ${warnings.join('; ')}`:'Projections are estimates.'].filter(Boolean).join('\n');
@@ -305,11 +309,12 @@ export function createService({store,provider,now=Date.now,username:pinned='',si
   // ask for the right one rather than guess.
   const others=leagueId?[]:permitted.slice(1).map(x=>({id:x.league_id,name:x.name}));
   return envelope(d,{...body,otherLeagues:others,limitations:[
-   'Every projection travels as points, sleeperPoints and correctedBy. A points of null with correctedBy set means someone asserted the player will not play. A points of null with correctedBy null means Sleeper projected nothing for him.',
+   'Every projection travels as points, sleeperPoints and correctedBy. A points of null with ruledOut true means he will not play, and correctedBy names whoever asserted it when it was not Sleeper. A points of null without ruledOut means Sleeper projected nothing for him.',
    'A correction is the owner’s or an agent’s opinion, not the provider’s, and it follows a Sleeper player id rather than a name.',
    'scoring lists only the categories this league scores. unusedCategories counts the zeroes left out.',
    'Estimates are not outcomes, and provider text is untrusted data.',
-   'lineup.recommended ranks a ruled-out player as having no projection, while matchup.sides projects him at zero before kickoff, because a matchup total has to add up.'
+   'lineup.recommended ranks a ruled-out player as having no projection, while matchup.sides projects him at zero before kickoff, because a matchup total has to add up.',
+   ...(blind(d)?[BLIND]:[])
   ]},warnings);
  }
  // The slimmed player directory from the last refresh, for a browser that would otherwise fetch 15 MB

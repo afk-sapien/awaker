@@ -69,12 +69,15 @@ export const scoring=l=>l.scoring_settings?.rec===1?'PPR':l.scoring_settings?.re
 export function leagueOptions(selected=S.leagueId,all=false){return (all?'<option value="all">All leagues</option>':'')+S.data.leagues.filter(l=>l.enabled).map(l=>`<option value="${esc(l.league_id)}" ${selected===l.league_id?'selected':''}>${esc(l.name)}</option>`).join('')}
 export function empty(title,body=''){return `<div class="empty"><h3>${esc(title)}</h3>${body?`<p>${esc(body)}</p>`:''}</div>`}
 // A total, an odds figure or a ranking cannot carry a marker of its own, because the correction is
-// buried in the arithmetic rather than printed. Every page says at the top how many of the owner's
+// buried in the arithmetic rather than printed. Every page says at the top how many
 // corrections went into its numbers, and offers the one place they can be read and removed.
 export function overrideNote(){
- const count=lens().count(S.data.week);
+ const records=lens().active(S.data.week),count=lens().count(S.data.week);
  if(!count)return '';
- return `<p class="override-note" role="status">${count===1?'One correction of your own is':`${count} corrections of your own are`} in these numbers. <button type="button" class="inline-btn" data-override-manage>See and remove ${count===1?'it':'them'}</button></p>`;
+ // An agent's corrections are in the numbers too, and are never called the owner's own.
+ const agents=new Set(records.filter(r=>!isOwn(r)).map(r=>r.player)).size,one=count===1;
+ const what=!agents?(one?'One correction of your own is':`${count} corrections of your own are`):agents>=count?(one?'One correction by an agent is':`${count} corrections by agents are`):`${count} corrections, ${agents} by an agent, are`;
+ return `<p class="override-note" role="status">${what} in these numbers. <button type="button" class="inline-btn" data-override-manage>See and remove ${count===1?'it':'them'}</button></p>`;
 }
 export function pageHead(title,desc,actions=''){return `<div class="page-head"><div><div class="eyebrow">${S.data.demo?'EXPLORE THE DEMO':esc(S.data.user.username)+'’S PLAYBOOK'} · WEEK ${S.data.week}</div><h1>${title}</h1><p>${desc}</p></div>${actions}</div>${overrideNote()}`}
 export function projectionNote(){

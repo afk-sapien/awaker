@@ -99,7 +99,9 @@ export function adjust(points,record){
  let value=points
  if(record.points.multiplier!=null)value*=record.points.multiplier
  if(record.points.delta!=null)value+=record.points.delta
- return round(value)
+ // A correction taken off a small projection stops at zero. Only a number that Sleeper itself projected
+ // below zero, a defense's say, may stay there.
+ return points<0?round(value):Math.max(0,round(value))
 }
 export function adjustedBy(points,record){
  const next=adjust(points,record)
